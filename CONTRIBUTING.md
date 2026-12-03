@@ -80,20 +80,13 @@ you submit: review each change yourself, and be ready to explain it.
   git rebase --signoff main
   ```
 
-### Recording your signature, once
+### How the check works
 
-The first pull request you open will get a comment from the DCO Assistant bot
-asking you to sign. Reply with exactly:
-
-```
-I have read the DCO document and I hereby sign the DCO.
-```
-
-This is separate from signing off your commits, and both are needed. The
-sign-off travels with each commit and is what certifies that contribution; the
-comment records your agreement in one place so the bot does not have to ask
-again. You sign once, not once per pull request, and every later contribution
-passes the check automatically.
+The [DCO GitHub App](https://github.com/apps/dco) checks every pull request:
+each commit needs a `Signed-off-by` line whose email matches the commit
+author's. If one is missing, sign off the branch as shown above and push it
+again. To rerun a stale check, submit a pull request review with
+`@dcoapp recheck` on its own line.
 
 * Full text of the DCO (https://developercertificate.org/):
 

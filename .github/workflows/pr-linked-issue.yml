@@ -49,7 +49,7 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           REPO: ${{ github.repository }}
         run: |
-          # The only bot that skips the check, as in the DCO check's allowlist.
+          # The only bot that skips the check: Dependabot opens pull requests without an issue.
           if [ "$PR_AUTHOR" = "dependabot[bot]" ]; then
             echo "is_collaborator=true" >> "$GITHUB_OUTPUT"
             exit 0
