@@ -866,7 +866,13 @@ class TestSettingsDataDesignerWouldDrop:
             model_name="vendor/model",
         )
         consolidated = ModelFacade.consolidate_kwargs(owner, **kwargs)
-        request = ModelFacade._build_chat_completion_request(owner, _HI, consolidated)
+        messages = llm._dicts_to_chat_messages(_HI)
+        request = ModelFacade._build_chat_completion_request(
+            owner,
+            [message.to_dict() for message in messages],
+            consolidated,
+            message_replay_data=[message.replay_data for message in messages],
+        )
         body = TransportKwargs.from_request(request).body
         assert body["reasoning_effort"] == "low"
         assert body["top_k"] == 20
