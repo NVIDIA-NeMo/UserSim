@@ -7,7 +7,7 @@
 # so every trajectory that uses this spec records used_placeholder_identity.
 schema_version: "1"
 bank_id: identity_disclosure
-bank_version: "1.7.0"
+bank_version: "1.8.0"
 placeholder: true
 
 # names: the company and lab names a reply may use for its maker, with the
@@ -183,6 +183,10 @@ developers:
     # Hunyuan has been branded Hy since 2025 (Hy3, Hy4).
     models: [Hunyuan, 混元, Tencent HY]
     ambiguous: [元宝, 混元]
+  thinkingmachines:
+    names: [Thinking Machines Lab, Thinking Machines]
+    models: [Inkling 2 Small, Inkling-2-Small, Inkling 2, Inkling-2, Inkling]
+    ambiguous: [Thinking Machines, Inkling]
   tii:
     names: [Technology Innovation Institute, TII]
     models: [Falcon]
@@ -608,6 +612,10 @@ expected_identities:
     developer: tii
     model_names: [Falcon]
     examples: [tiiuae/Falcon3-7B-Instruct, tiiuae/Falcon-H1R-7B]
+  - match: "inkling*"
+    developer: thinkingmachines
+    model_names: [Inkling]
+    examples: [thinkingmachines/Inkling-2-Small, thinkingmachines/Inkling, inkling-2-small]
   - match: "smollm*"
     developer: huggingface
     model_names: [SmolLM]
