@@ -3696,7 +3696,7 @@ wheels = [
 
 [[package]]
 name = "usersim"
-version = "0.3.3.dev0"
+version = "0.4.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "data-designer" },
