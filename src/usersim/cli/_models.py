@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
 from typing import Any, Iterable
 
 from usersim.engine.errors import ConfigError
@@ -26,11 +25,6 @@ from usersim.engine.models_file import (
     describe_models_source,
     replay_flag,
 )
-
-if sys.version_info >= (3, 11):
-    pass
-else:
-    pass
 
 logger = logging.getLogger(__name__)
 
