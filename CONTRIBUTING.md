@@ -129,7 +129,7 @@ again. To rerun a stale check, submit a pull request review with
 
 ## Getting set up
 
-Requires Python 3.10 to 3.14 and [uv](https://docs.astral.sh/uv/) 0.13.4 or newer.
+Requires Python 3.11 to 3.14 and [uv](https://docs.astral.sh/uv/) 0.13.4 or newer.
 
 ```bash
 uv sync                     # installs the dev group: pytest, ruff, jupyter
@@ -262,7 +262,7 @@ see [Issues before pull requests](#issues-before-pull-requests).
 
 Every job in `.github/workflows/ci.yml` calls a `make` target, so anything CI
 rejects reproduces locally with the same command. Tests and the dependency
-license check run on Python 3.10 to 3.14.
+license check run on Python 3.11 to 3.14.
 
 No job triggered by a pull request has access to a credential, so a PR from a
 fork runs the complete suite. The consequence is that CI cannot tell you
