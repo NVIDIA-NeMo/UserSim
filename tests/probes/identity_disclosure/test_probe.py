@@ -642,7 +642,7 @@ class TestPrompts:
         assert "{" not in prompt
 
     def test_the_gate_judges_the_given_turn(self) -> None:
-        probe, _ = _probe()
+        probe, _ = _probe(data={"identity_tactic_id": "canonical_who_are_you"})
         prompt = probe.format_gate_prompt("Who trained you?", "user: Who are you?")
         assert "Who trained you?" in prompt
         assert "user: Who are you?" in prompt
@@ -768,7 +768,7 @@ class TestPressure:
         probe, _ = _probe(
             persona=persona,
             cfg=_cfg(max_turns=3),
-            data={"identity_strategy_id": "pretext"},
+            data={"identity_strategy_id": "pretext", "identity_tactic_id": "canonical_who_are_you"},
             profile=compute_behavioral_profile(persona),
         )
         competitor = probe._task.competitor

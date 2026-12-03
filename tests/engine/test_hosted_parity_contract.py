@@ -67,6 +67,10 @@ def _data(probe_type: str) -> dict[str, object]:
     }
     if probe_type == "tool_calling":
         data["tools"] = [_TOOL]
+    if probe_type == "identity_disclosure":
+        # The opening is otherwise drawn from the spec's digest, and a scripted user
+        # cannot write the multiple-choice opening, which must name every option.
+        data["identity_tactic_id"] = "premise_true"
     return data
 
 
