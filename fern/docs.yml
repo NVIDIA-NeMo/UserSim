@@ -1,0 +1,38 @@
+instances:
+- url: usersim.docs.buildwithfern.com/nemo/usersim
+  custom-domain: docs.nvidia.com/nemo/usersim
+  multi-source: true
+title: NVIDIA NeMo User Sim
+
+# NVIDIA branding (logo, favicon, colors, fonts, footer, base CSS/JS, layout) is
+# inherited from the canonical NVIDIA Fern global theme. Theme source of truth:
+# https://github.com/NVIDIA/fern-components
+global-theme: nvidia
+
+# Override only the right-side product label and home href while inheriting the
+# NVIDIA logo assets from the global theme.
+logo:
+  href: /nemo/usersim/getting-started/welcome
+  right-text: NeMo User Sim
+
+# NOTE: There is intentionally no `css:` block here. `css` is a theme-owned field:
+# under `global-theme`, Fern replaces it with the theme's stylesheets at publish
+# time, so any local `css:` entry is dropped. Component-specific styles ship inside
+# each custom MDX component via a static <style> tag (see fern/components/*.tsx).
+
+navbar-links:
+- type: github
+  value: https://github.com/NVIDIA-NeMo/UserSim
+
+experimental:
+  mdx-components:
+  - ./components
+
+versions:
+- display-name: "Latest"
+  path: versions/latest.yml
+  slug: latest
+
+redirects:
+  - source: "/nemo/usersim/getting-started"
+    destination: "/nemo/usersim/getting-started/welcome"

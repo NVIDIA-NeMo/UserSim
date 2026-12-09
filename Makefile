@@ -23,7 +23,7 @@ UV ?= uv
 # CI, and templates/probe/ is example code a contributor copies, so both
 # should meet the same bar as src/. Leaving them out meant a later scope
 # change would trigger a second repo-wide reformat.
-PY_SRC   ?= src scripts templates docs/examples
+PY_SRC   ?= src scripts templates docs/examples fern/scripts
 PY_TESTS ?= tests conftest.py
 PY_ALL   := $(PY_SRC) $(PY_TESTS)
 
@@ -58,7 +58,7 @@ COV_FAIL_UNDER ?= 84
 .DEFAULT_GOAL := help
 
 .PHONY: help install-dev install-ci install-kernel health-check check-notebooks-clean lint lint-fix format format-check check-all \
-        check-all-fix test test-fast coverage smoke dist check-dist check-release-tag check-doc-counts check-extensions check-new-probe check-doc-links clean-notebooks check-license-headers update-license-headers check-dependency-licenses clean
+	check-all-fix test test-fast coverage smoke dist check-dist check-release-tag check-doc-counts check-extensions check-new-probe check-doc-links clean-notebooks check-license-headers update-license-headers check-dependency-licenses check-fern-links check-fern-docs check-fern-theme-access serve-fern-docs-locally serve-fern-docs-dev serve-fern-docs-local-theme clean
 
 help:  ## Show the available targets
 	@echo "usersim make targets:"
@@ -222,6 +222,39 @@ install-kernel:  ## Register a Jupyter kernel named for this project's venv
 
 check-doc-links:  ## Fail on broken relative links in tracked markdown
 	@$(UV) run python scripts/check_doc_links.py
+
+# --- Fern documentation site -----------------------------------------------
+
+FERN_VERSION ?= $(shell jq -r .version fern/fern.config.json)
+FERN ?= npx -y fern-api@$(FERN_VERSION)
+FERN_ORG ?= $(shell jq -r .organization fern/fern.config.json)
+
+check-fern-links:  ## Validate internal routes and heading fragments in fern/versions/latest.yml
+	@$(UV) run python fern/scripts/check-internal-links.py --root fern --version latest
+
+check-fern-docs: check-fern-links  ## Validate Fern internal links and run fern check
+	cd fern && $(FERN) check
+
+check-fern-theme-access:  ## Check whether local Fern auth can access the NVIDIA global theme
+	@cd fern && $(FERN) docs theme list --org $(FERN_ORG) --json >/dev/null || { \
+		echo "Global theme access unavailable. Sign in at https://dashboard.buildwithfern.com, then run:"; \
+		echo "  cd fern && $(FERN) login"; \
+		exit 1; \
+	}
+
+serve-fern-docs-locally:  ## Serve the Fern docs site locally with live reload
+	@$(MAKE) serve-fern-docs-dev
+
+serve-fern-docs-dev:
+	@if $(MAKE) check-fern-theme-access >/dev/null 2>&1; then \
+		cd fern && PNPM_CONFIG_DANGEROUSLY_ALLOW_ALL_BUILDS=true $(FERN) docs dev; \
+	else \
+		echo "Serving with the local NVIDIA-style fallback. Run 'make check-fern-theme-access' for auth details."; \
+		$(MAKE) serve-fern-docs-local-theme; \
+	fi
+
+serve-fern-docs-local-theme:
+	@PNPM_CONFIG_DANGEROUSLY_ALLOW_ALL_BUILDS=true $(UV) run python fern/scripts/serve-local-docs-preview.py --root fern -- $(FERN) docs dev
 
 # --- live checks (need credentials; never run in PR CI) --------------------
 
