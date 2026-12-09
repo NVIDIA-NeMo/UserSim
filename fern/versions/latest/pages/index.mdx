@@ -1,0 +1,85 @@
+---
+title: "NeMo User Sim"
+description: "Simulate a statistically representative population of users interacting with your LLM or agentic system across languages, demographics, and multi-turn probes."
+---
+
+import { BadgeLinks } from "@/components/BadgeLinks";
+
+<BadgeLinks
+  badges={[
+    {
+      href: "https://github.com/NVIDIA-NeMo/UserSim",
+      src: "https://img.shields.io/badge/github-repo-952fc6?logo=github",
+      alt: "GitHub",
+    },
+    {
+      href: "https://pypi.org/project/usersim/",
+      src: "https://img.shields.io/pypi/v/usersim?color=76b900",
+      alt: "PyPI",
+    },
+    {
+      href: "https://opensource.org/licenses/Apache-2.0",
+      src: "https://img.shields.io/badge/License-Apache_2.0-0074df.svg",
+      alt: "Apache-2.0 License",
+    },
+  ]}
+/>
+
+Simulate a statistically representative population of users, sampled from persona datasets (such as census-grounded [Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas)), having multi-turn conversations with your model or agentic system. Every run produces trajectories that serve two purposes at once: **evaluation signal** and **curated training data**, before you have production traffic to learn from.
+
+**14 probes · 11 shipped locales across 9 countries (+ 22 India language variants) · 8M+ census-grounded personas · 3,397 tools across 143 toolsets · 12 evaluator scorers**
+
+## How User Sim is Architected
+
+Static benchmarks define tasks first and bolt on generic prompts second. NeMo User Sim inverts that order, answering four questions in sequence:
+
+1. **Who is the user?** Sample individuals from census-grounded persona datasets written natively in each region's language.
+2. **How do they behave?** Map each persona's OCEAN personality traits to an interaction style, disclosure pacing, and reactive frustration.
+3. **What are they trying to do?** Pair the user with one of 14 probes covering open-ended chat, tutoring, sovereign-AI knowledge, multi-turn safety pressure, tool calling, financial workflows, health disclosure, and identity attribution.
+4. **How well did the assistant handle it?** Evaluate stored trajectories out of band with LLM judge ensembles and per-probe scorers, so iterating on a rubric never re-simulates a conversation.
+
+Built as native [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner) column-generator plugins and exposed through a pause-and-step episode runtime (`ProbeEpisodeRuntime`), the same conversation loop drives both offline evaluation and RL training in [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym).
+
+## Install
+
+Requires Python 3.11 or later. (Python 3.10 users can install the `0.3.x` releases.)
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install usersim
+```
+
+Verify the installation offline with no API keys or network calls:
+
+```bash
+usersim smoke
+usersim simulate --dry-run --locale en_US --num-rows 2 --out output/trajectories
+```
+
+## Quickstart
+
+<Note>
+`usersim simulate` and `usersim eval` make live, billable model calls. `usersim smoke`, `usersim report`, `usersim rescore`, and `usersim select` run offline at no model cost.
+</Note>
+
+Set your inference and NGC keys, download personas once per locale, then simulate, score, and render the capability dashboard:
+
+```bash
+export NVIDIA_API_KEY="your-key-from-build.nvidia.com"
+export NGC_CLI_API_KEY="your-key-from-ngc.nvidia.com"
+
+# Linux: installs a pinned, sha256-verified NGC CLI into the active venv.
+# macOS / Windows: use NVIDIA's NGC CLI installer, then run `ngc config set`.
+usersim setup-ngc
+ngc config set
+data-designer download personas --locale en_US
+
+# 1. Simulate multi-turn conversations
+usersim simulate --locale en_US --num-rows 30 --out output/trajectories
+
+# 2. Score the assistant out of sim
+usersim eval --trajectories output/trajectories --out output/evaluations --scorers auto
+
+# 3. Render the offline capability dashboard
+usersim report --trajectories output/trajectories --evaluations output/evaluations --out output/report/
+```
