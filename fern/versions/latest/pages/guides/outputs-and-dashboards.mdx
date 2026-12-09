@@ -1,11 +1,11 @@
 ---
-title: "Outputs & Dashboards"
-description: "Render capability dashboards, inspect Sim Health diagnostics, and run multi-model bake-offs offline."
+title: "Dashboards & Sim Health"
+description: "Interpret the capability matrix, verify simulator health (D1-D4 and MATTR), and build multi-model bake-off dashboards offline."
 ---
 
-Every reporting step in NeMo User Sim runs completely offline over Parquet files (pandas, JSON, and HTML) with zero LLM calls.
+Every reporting step in NeMo User Sim runs completely offline over Parquet files (pandas, JSON, and HTML) with zero LLM calls. For exact Parquet column schemas, evaluation cell JSON, and output filenames, see [Outputs & Schemas](/reference/outputs).
 
-## Single-Run Capability Dashboard (`usersim report`)
+## Building the Capability Dashboard (`usersim report`)
 
 ```bash
 usersim report \
@@ -14,34 +14,27 @@ usersim report \
   --out output/report/
 ```
 
-Pass `--open` to launch `index.html` in your default browser, or `--list-runs` to inspect available run IDs.
+Pass `--open` to launch `index.html` in your default browser, or `--list-runs` to list stored run IDs.
 
-`usersim report` writes five artifacts under `output/report/run=<id>/`:
+The generated `index.html` is self-contained: React and Vega-Lite load from pinned CDN URLs under a Content-Security-Policy with DOMPurify sanitization, and an inline static fallback DOM renders the full data even offline.
 
-| File | Contents |
-|---|---|
-| `index.html` | Self-contained interactive dashboard (React + Vega-Lite from pinned CDN with CSP, plus inline offline fallback DOM) |
-| `report_manifest.json` | Run provenance, token decompositions, and configuration snapshot |
-| `capability_matrix.json` | Every `capability x locale` cell with state, score, threshold, per-axis scores, provenance counts, and lowest-scoring evidence snippets |
-| `coverage_summary.json` | Populated `locale x probe_family` counts and scorer health |
-| `triage_queue.json` | Non-ready cells ordered for inspection with suggested next actions |
+## Reading the Capability Matrix
 
-### Reading Capability Cells
-
-Each cell in the capability matrix reports:
+Rather than collapsing a run into a single average, User Sim organizes scores into a **`capability x locale` matrix** answering where the model struggles, how strong the evidence is, and which conversations to inspect next:
 
 - **`state`:** `ready`, `blocked` (below threshold or failed a must-pass critical axis), `insufficient_evidence` (`n < min_n`), or `missing`.
-- **`n` / `n_total`:** how many trajectories produced usable evidence out of all eligible rows in that locale.
-- **`axis_scores` & `failed_critical_axes`:** per-axis means so a high composite mean never hides a broken critical check.
+- **`n` / `n_total`:** trajectories that produced usable evidence out of all eligible rows in that locale, separating small panels from scorer coverage gaps.
+- **`axis_scores` & `failed_critical_axes`:** per-axis means alongside the composite score so a high average never masks a broken critical check.
 - **`evidence_level`:** `measured`, `underpowered`, `unreviewed` (when every contributing row rests on `placeholder: true` or machine-translated content), or `missing`.
+- **Evidence snippets:** clickable drill-downs into the lowest-scoring trajectories and per-turn judge verdicts.
 
-### Sim Health Panel
+## Reading Sim Health
 
-Every dashboard embeds a **Sim Health** rollup built by `usersim.reporting.sim_health` answering *"did the simulator itself behave?"*:
+Every dashboard embeds a **Sim Health** panel (`usersim.reporting.sim_health`) answering *"did the simulator itself behave?"* before you interpret assistant scores:
 
-- **Trajectory yield & failure taxonomy:** `failure_class x failure_attribution` counts by locale (distinguishing user-model, assistant-model, judge-model, API-response, and infrastructure failures).
+- **Failure taxonomy:** `failure_class x failure_attribution` counts by locale, distinguishing assistant failures from user-model, judge-model, API-response, or infrastructure errors.
 - **Behavioral realism:** D1 front-loading ratio, D2 polite turn fraction, D3 verbosity CV, D4 frustration markers, and MATTR lexical diversity stratified by `user_interaction_style`.
-- **Outcome counters & resource profile:** per-model calls, tokens (with post-hoc reasoning token estimates), response lengths by locale, and `n_user_language_violations`.
+- **Outcome counters & token profile:** per-alias calls, input/output/visible/reasoning token breakdowns (using post-hoc `tiktoken` estimation when providers omit reasoning counts), response length by locale, and `n_user_language_violations`.
 
 ## Multi-Model Comparison Dashboard (Python API)
 

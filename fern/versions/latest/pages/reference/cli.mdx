@@ -7,27 +7,26 @@ Every command below is invoked via `usersim <subcommand>` (or `uv run usersim <s
 
 ## Subcommands
 
-| Command | Live LLM Calls | Summary |
-|---|:---:|---|
-| `usersim smoke` | No | Offline end-to-end verification of imports, model catalogs, all probe assets, dashboards, and installed extensions |
-| `usersim setup-ngc` | No | Install a pinned, sha256-verified NGC CLI into the active virtual environment (Linux only) |
-| `usersim panel` | No | Build a Parquet panel fixing locales and per-locale row counts (`--dry-run` supported) |
-| `usersim simulate` | **Yes** | Run multi-turn user simulation and write a Hive-partitioned trajectory dataset (`--dry-run` and `--materialize-inputs` run offline) |
-| `usersim eval` | **Yes** | Score stored trajectories with rubric judge(s) and selected scorers (`--scorers auto` recommended; `--dry-run` supported) |
-| `usersim rescore` | No | Recompute `deterministic=True` scorers offline on an existing evaluation Parquet |
-| `usersim report` | No | Render the capability dashboard (`index.html` + 4 JSON files); `--open` opens browser, `--list-runs` lists runs |
-| `usersim select` | No | Apply a `SelectionProfile` (`generous` / `strict`), stratify, split holdouts, and optionally push to Hugging Face Hub |
-| `usersim gen-assets` | **Yes** | Generate an asset bank for a registered domain such as `financial_services` (`--dry-run` supported) |
-| `usersim validate-assets` | No | Vet a generated asset bank offline (schema, numeric faithfulness, plain text, script share, deduplication) |
-| `usersim evaluate-assets` | **Yes** | Score a generated asset bank with `asset_judge_model` |
+| Command | Live LLM Calls | `--dry-run` | Summary |
+|---|:---:|:---:|---|
+| `usersim smoke` | No | n/a | Offline self-check of imports, model catalogs, probe assets, dashboards, and installed extensions |
+| `usersim setup-ngc` | No | n/a | Install a pinned, sha256-verified NGC CLI into the active virtual environment (Linux only) |
+| `usersim panel` | No | Yes | Build a Parquet panel fixing locales and per-locale row counts |
+| `usersim simulate` | **Yes** | Yes | Run multi-turn user simulation and write a Hive-partitioned trajectory dataset (`--materialize-inputs` runs offline) |
+| `usersim eval` | **Yes** | Yes | Score stored trajectories with rubric judge(s) and selected scorers (`--scorers auto` recommended) |
+| `usersim rescore` | No | Yes | Recompute `deterministic=True` scorers offline on an existing evaluation Parquet |
+| `usersim report` | No | n/a | Render the capability dashboard (`index.html` + 4 JSON files); `--open` opens browser, `--list-runs` lists runs |
+| `usersim select` | No | Yes | Apply a `SelectionProfile` (`generous` / `strict`), stratify, split holdouts, and optionally push to Hugging Face Hub |
+| `usersim gen-assets` | **Yes** | Yes | Generate an asset bank for a registered domain such as `financial_services` |
+| `usersim validate-assets` | No | n/a | Vet a generated asset bank offline (schema, numeric faithfulness, plain text, script share, deduplication) |
+| `usersim evaluate-assets` | **Yes** | n/a | Score a generated asset bank with `asset_judge_model` |
 
 ## Common Flags
 
-- **`--models PATH`:** Point `simulate`, `eval`, `gen-assets`, or `evaluate-assets` at a custom models TOML file.
-- **`--model ALIAS=MODEL_ID`:** Override a specific alias on the command line (repeatable).
-- **`--parallel N`:** Override `max_parallel_requests` across aliases.
-- **`--dry-run`:** Available on `panel`, `simulate`, `eval`, and `gen-assets`; resolves the complete run plan and exits before any network call.
+- **`--models PATH`:** Point `panel`, `simulate`, `eval`, `gen-assets`, or `evaluate-assets` at a custom models TOML file (see [Models, Providers & Agents](/guides/connecting-models)).
 - **`--run RUN_ID`:** Target a specific run partition (`latest` by default) in `eval`, `rescore`, `report`, and `select`.
+- **`--dry-run`:** Available on `panel`, `simulate`, `eval`, `rescore`, `select`, and `gen-assets`; resolves the plan and exits before modifying outputs or making network calls.
+- **`--model MODEL_ID` and `--max-parallel N`:** Override the generation/judge model and concurrency on `gen-assets` and `evaluate-assets`.
 
 ## Exit Codes
 

@@ -44,8 +44,8 @@ Static benchmarks define tasks first and bolt on generic users second. **NeMo Us
 3. **What are they trying to do?** Pair the user with one of 14 probes covering open-ended chat, tutoring, sovereign-AI knowledge, multi-turn safety pressure, tool calling, financial workflows, clinical disclosure, and identity attribution.
 4. **How well did the assistant handle it?** Score stored trajectories out of band with LLM judge ensembles and per-probe scorers, so iterating on rubrics never re-simulates a conversation.
 
-<Frame caption="Each layer is independent and extensible through standard Python entry points.">
-  ![NeMo User Sim four-layer architecture: personas, behavior, probes, multi-turn simulation, and out-of-sim evaluation.](/images/architecture.jpg)
+<Frame caption="Simulated multi-turn conversations across France, Japan, India, Brazil, and the USA, pairing census-grounded personas and OCEAN styles with distinct probes.">
+  ![Simulated conversations in five countries across five probes, ending on a map of 1,000 simulated trajectories.](/images/simulated_conversations.gif)
 </Frame>
 
 ## Four Architectural Pillars
@@ -55,9 +55,13 @@ Static benchmarks define tasks first and bolt on generic users second. **NeMo Us
 - **One loop from standalone evaluation to RL training.** Built as native [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner) plugins and exposed through a pause-and-step coroutine runtime (`ProbeEpisodeRuntime`), the exact same conversation loop runs both offline evaluations and [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) RL rollouts with zero harness drift.
 - **Honest provenance and zero-fork extensibility.** Per-entry `placeholder` and machine-translation markers flow directly into capability cells so you always know which numbers rest on reviewed content. Seven `usersim.*` entry-point groups plus `usersim.testing` conformance suites let you ship domain probes, scorers, or backends in your own package.
 
-## Quick Start in Three Commands
+<Frame caption="Each layer is independent and extensible through standard Python entry points.">
+  ![NeMo User Sim four-layer architecture: personas, behavior, probes, multi-turn simulation, and out-of-sim evaluation.](/images/architecture.jpg)
+</Frame>
 
-Install with Python 3.11 or later and verify offline (no keys or network required):
+## Verify Your Install in Seconds
+
+Install with Python 3.11 or later and run the offline self-check with no API keys or network calls:
 
 ```bash
 pip install usersim
@@ -65,13 +69,7 @@ usersim smoke
 usersim simulate --dry-run --locale en_US --num-rows 2 --out output/trajectories
 ```
 
-Once your inference key and persona dataset are ready (see [Installation & Setup](/getting-started/installation)):
-
-```bash
-usersim simulate --locale en_US --num-rows 30 --out output/trajectories
-usersim eval     --trajectories output/trajectories --out output/evaluations --scorers auto
-usersim report   --trajectories output/trajectories --evaluations output/evaluations --out output/report/
-```
+Ready to run live simulations? Follow [Installation & Setup](/getting-started/installation) to configure keys and download personas, then walk through the [Quickstart](/getting-started/quickstart).
 
 ## Explore NeMo User Sim
 
@@ -79,7 +77,7 @@ usersim report   --trajectories output/trajectories --evaluations output/evaluat
   <Card title="Quickstart" icon="rocket" href="/getting-started/quickstart">
     Go from install to your first capability dashboard in five minutes.
   </Card>
-  <Card title="Connect Your Model or Agent" icon="plug" href="/guides/connecting-models">
+  <Card title="Models, Providers & Agents" icon="plug" href="/guides/connecting-models">
     Point User Sim at NVIDIA Build, OpenAI, OpenRouter, vLLM, or a custom agent harness.
   </Card>
   <Card title="Probe Catalog" icon="flask" href="/probes/overview">
