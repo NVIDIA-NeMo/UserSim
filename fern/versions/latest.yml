@@ -1,0 +1,9 @@
+# Latest authoring navigation. Explicit slugs keep public URLs stable if a
+# display title is edited later.
+navigation:
+  - section: Getting Started
+    slug: getting-started
+    contents:
+      - page: Welcome
+        slug: welcome
+        path: ./latest/pages/index.mdx

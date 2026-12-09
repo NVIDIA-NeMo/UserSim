@@ -427,6 +427,11 @@ class TestSdistContents:
         directives = [line.split() for line in (_REPO_ROOT / "MANIFEST.in").read_text().splitlines()]
         assert ["prune", "tests"] in directives
 
+    def test_fern_docs_are_pruned_from_the_sdist(self) -> None:
+        """The Fern documentation site deploys separately and stays out of Python archives."""
+        directives = [line.split() for line in (_REPO_ROOT / "MANIFEST.in").read_text().splitlines()]
+        assert ["prune", "fern"] in directives
+
 
 class TestManifestProvenance:
     """A run manifest records the version of the installed ``usersim`` distribution.
