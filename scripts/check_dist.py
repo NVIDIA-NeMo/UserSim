@@ -15,7 +15,7 @@ project and version, and:
   a rule names it, so a rule that misses a folder fails here;
 - the wheel ships no ``embeddings.parquet`` (retrieval vectors stay with the
   embedding model that produced them) or ``evaluate-assets`` scorecard;
-- the sdist ships no ``tests/``.
+- the sdist ships no ``tests/`` or ``fern/``.
 """
 
 from __future__ import annotations
@@ -114,6 +114,9 @@ def check_archives(sdist: Path, wheel: Path, package_files: Iterable[str] = ()) 
     tests = [f for f in sdist_files if f.startswith("tests/")]
     if tests:
         problems.append(f"the sdist ships {len(tests)} file(s) under tests/")
+    fern_files = [f for f in sdist_files if f.startswith("fern/")]
+    if fern_files:
+        problems.append(f"the sdist ships {len(fern_files)} file(s) under fern/")
     return problems
 
 
