@@ -1,0 +1,26 @@
+---
+title: "Evaluator, Reporting & Selection"
+description: "How trajectories flow from out-of-sim evaluation through capability dashboards and dataset curation."
+---
+
+Everything downstream of simulation reads immutable Parquet files and runs independently of the conversation loop.
+
+## Evaluator (`usersim.engine.evaluator`)
+
+- **Definitions-only probe metadata:** Evaluation loads per-probe rubric axes from each probe package's `axes.py` (`JUDGE_AXES`) without ever importing `probe.py`, so stored trajectories remain scorable even if a probe module is unavailable.
+- **Structured output:** Pydantic schemas built via Data Designer's `judge_score_factory` enforce valid integer score enums (`1-5`) and English reasoning text.
+- **Wide JSON cells:** Each row writes one JSON cell (`assistant_eval`, also back-compatible with `eval_v1` and `assistant_eval_v2`) embedding the config `envelope`, per-axis/per-judge verdicts, and per-scorer results.
+- **Re-judging on failure:** When stored cells are fed back with `skip_if_existing=True`, rows are skipped on exact envelope match unless no judge produced a verdict or any scorer recorded `"error"`.
+
+## Reporting (`usersim.reporting`)
+
+- **Offline by design:** Zero LLM calls; pandas, JSON, and a self-contained HTML writer.
+- **Capability x locale matrix:** Built from `usersim.taxonomy.capabilities` (shared + per-probe `capabilities.py` + `usersim.capabilities` extensions). Each cell computes score, threshold, margin, `n / n_total`, `axis_scores`, `failed_critical_axes`, `n_placeholder`, `n_machine_translated`, `evidence_level`, and evidence snippets.
+- **Dashboard rendering:** `dashboard.py` and `comparison_dashboard.py` emit standalone HTML with pinned CDN assets under a Content-Security-Policy, DOMPurify sanitization, and an inline static fallback DOM for offline viewing.
+- **Sim Health (`sim_health.py`):** Embeds behavioral realism diagnostics (D1-D4, MATTR), failure taxonomy, outcome counters, and per-alias token decompositions (with post-hoc `tiktoken` reasoning token estimation in `_reasoning.py`).
+
+## Selection (`usersim.selection`)
+
+- **Pure decision engine (`selection/engine.py`):** Performs a trajectory-left join against evaluations, applies a `SelectionProfile` (`generous` or `strict`), and annotates every row with `selection_passed`, `selection_quality_score`, `selection_failed_gates`, `selection_drop_reason`, and `selection_split`.
+- **Quota stratification:** Uses deterministic water-filling allocation across `--stratify-by` groups and top-K quality ranking within each stratum.
+- **Export (`selection/io.py`):** Writes partitioned Parquet subsets, a funnel manifest, and optional Hugging Face Hub uploads with auto-generated dataset cards.

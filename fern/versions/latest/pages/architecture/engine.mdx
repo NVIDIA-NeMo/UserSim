@@ -1,0 +1,43 @@
+---
+title: "Conversation Engine"
+description: "Inside ConversationLoop, episode identity, structured outcomes, Hive storage, and the unified LLM adapter."
+---
+
+The engine (`usersim.engine`) owns the multi-turn conversation loop, pre-run episode construction, deterministic identity hashing, structured per-row outcomes, fault-tolerant Parquet storage, and the single LLM call gateway.
+
+<Frame caption="Turn-by-turn lifecycle inside ConversationLoop.run with probe hooks and safety gates.">
+  ![ConversationLoop lifecycle: user turn generation, deterministic filters, inline gate judge, assistant reply and optional tool execution, assistant quality judge, and reactive frustration.](/images/conversation_engine.jpg)
+</Frame>
+
+## Turn-by-Turn Lifecycle (`core/simulation.py`)
+
+Each turn generates a user utterance (or injects a verbatim turn 1 from a bank), runs deterministic pre-filters (fourth-wall break, assistant refusal echo, script compliance), gates the utterance with `judge_model` (including per-locale language enforcement via `core/user_language.py`), calls `assistant_model`, executes probe tool calls in `after_assistant_turn`, optionally runs the in-sim assistant quality judge (with optional rollback/resampling via `core/turn_snapshot.py`), checks capitulation and early stop (skipping messages holding `?`, `？`, or `؟` and answers to assistant questions), and escalates user frustration when assistant replies fail.
+
+## Episode Construction and Identity (`core/episode_input.py`, `core/identity.py`)
+
+`construct_probe_episode()` resolves a row's persona settings, probe metadata, provenance, and trajectory ID without calling a model. Both `ConversationSimulatorGenerator` and the externally hosted `ProbeEpisodeRuntime` call this exact constructor so standalone and hosted runs never diverge.
+
+- **`persona_uuid`:** Content hash of the sampled persona.
+- **`trajectory_id`:** Deterministic hash of the persona, seeded probe label and variant, scenario seed, user and assistant models, prompt version, locale, and reasoning-replay setting. (Stored-row `--inputs` runs instead derive `trajectory_id` from the stored row plus a core setup fingerprint and per-probe fingerprint under `usersim-inputs-v2`, preserving the stored row's ID as `input_id`.)
+
+## Outcomes, Provenance, and Hive Storage (`core/outcomes.py`, `core/storage.py`)
+
+- Every row records `simulation_outcome` (status, failure class, actor attribution, per-model calls/tokens/latency, warnings, and provenance) and `simulation_traces` (per-turn/per-call telemetry).
+- Trajectories write atomically per locale under a file lock into Hive-partitioned Parquet directories:
+
+```text
+output/trajectories/run=<epoch>/locale=<locale>/probe_family=<probe_label>/
+```
+
+Interrupting a multi-locale run preserves completed locale partitions cleanly.
+
+## Unified LLM Adapter (`core/llm.py`)
+
+All engine and evaluator model calls go through `acall_llm()` backed by Data Designer's `ModelFacade`:
+
+- Tracks per-episode stats and reasoning-replay state via `ContextVar` (safe under async concurrency).
+- Translates `max_tokens` to `max_completion_tokens` automatically when reasoning endpoints reject `max_tokens`.
+- Closes JSON Schemas recursively (`additionalProperties: false`) for strict structured-output providers.
+- Scales token budgets (`2.0x`) for dense non-ASCII scripts.
+- Returns normalized `finish_reason` and `usage` on every reply without leaking them into saved conversation transcripts.
+- Keeps full transcript debug logging (`USERSIM_DEBUG_LOG`) opt-in and off by default.

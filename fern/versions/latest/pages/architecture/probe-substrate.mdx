@@ -1,0 +1,95 @@
+---
+title: "Probe Substrate"
+description: "Complete reference for BaseProbe hooks, class declarations, helpers, and reusable mixins."
+---
+
+A probe owns *what* a simulated user does. Every built-in and extension probe subclasses `BaseProbe` (or `BankBackedProbe`) and registers with `@register_probe`. Built-in probe packages are listed in `BUILTIN_PACKAGES` (`usersim.engine.core.builtin_packages`); out-of-tree probes register through the `usersim.probes` entry-point group.
+
+## Hooks
+
+The conversation loop in `core/simulation.py` calls most of these on the probe. Only the first two are required (plus `derive_task` on `BankBackedProbe` and `execute_tool_call` with `ToolExecutionMixin`); all others have working defaults. Six hooks may call models and must be declared `async def`: `get_verbatim_first_user_turn`, `format_followup_user_instructions`, `after_assistant_turn`, `is_capitulation_detected`, `execute_tool_call`, and `run_dispatch`.
+
+| Hook | When |
+|---|---|
+| `get_user_system_prompt` | every user turn |
+| `get_assistant_system_prompt` | every assistant turn |
+| `get_verbatim_first_user_turn` | turn 1, when a bank supplies it literally |
+| `get_user_query_instruction` | turn 1, when the user-LLM writes it from the probe's own instruction |
+| `user_context` | turn 1: a line the assistant's app attaches, such as the date and where the user is, opening the first user message the assistant sees |
+| `format_gate_prompt` | judging a generated user turn before accepting it |
+| `format_followup_user_instructions` | turns after the first |
+| `on_followup_failure` | a follow-up turn fails its gate |
+| `get_tools_for_assistant` | tool-using probes |
+| `transform_assistant_history` | every assistant call: the copy of the history the assistant sees, which may differ from the stored transcript |
+| `after_assistant_turn` | after each assistant reply; may execute tools |
+| `snapshot_turn_state` | before each assistant attempt that may be resampled: a copy of the probe's own state that a turn can change |
+| `restore_turn_state` | the judge rejects an attempt that will be resampled: puts back what `snapshot_turn_state` returned |
+| `format_assistant_judge_prompt` | in-sim assessment of the assistant turn, unless the run switches the assistant judge off |
+| `is_capitulation_detected` | pressure probes checking for a flip |
+| `allow_early_stop_at_turn` | deciding whether the conversation may end |
+| `user_turn_policy` | once per trajectory: whether earlier replies may be summarized for context management, whether the last follow-ups may wrap up, which filter phrases the user may write, which names the script check skips, a check each generated opening must pass before the gate, and whether the user sees that the assistant used its tools |
+| `seed_state_metadata` | recording bank/seed provenance on the row |
+| `build_result_extras` | adding probe-specific columns to the trajectory, each declared in the class's `output_columns` |
+| `should_succeed` | the end of the conversation: whether the probe completed its protocol; `False` fails the row |
+| `derive_task` | constructing a `BankBackedProbe`: the bank entry the row runs on |
+| `run_dispatch` | once per row, from the dispatcher: runs the conversation, by default through the loop |
+| `execute_tool_call` | `ToolExecutionMixin`: each tool call the assistant makes |
+| `parse_tool_call` | `ToolExecutionMixin`: reading a tool call's name and arguments |
+| `on_tool_round_complete` | `ToolExecutionMixin`: after each round of tool calls |
+| `on_tool_call_executed` | after each tool call runs: `ToolExecutionMixin` calls it, and a probe that runs tool calls itself must |
+| `set_tool_call_observer` | an external host, to watch the tool calls the probe runs |
+
+## Helpers
+
+Three helpers are available for probes to call:
+
+| Helper | Gives |
+|---|---|
+| `theme` | the row's theme, one of those `themes` lists; `{}` for a probe that lists none |
+| `assets_dir` | the probe's asset folder, `<root>/<label>/`, where its bank loaders read |
+| `options_for` | the probe's settings in a run's config, validated against its `Options`, for a classmethod such as `model_aliases`; its defaults when the config gives none |
+
+## What a Probe Declares
+
+Everything else the core needs from a probe is declared on the class (or as a classmethod where locale or run settings apply):
+
+| Declaration | Default | Read by |
+|---|---|---|
+| `label` | none: required | the registry, every stage that names the probe, and the row's `trajectory_id` and `probe_family` column |
+| `prompt_version` | `"v1.0"` | the row's `trajectory_id` and provenance |
+| `variants` | `("default",)` | the row's `probe_variant` when the row names none, and so its `trajectory_id` |
+| `Options` | no settings | the run's pre-flight, which checks `probe_options[<label>]` against it, and the probe, as `self.options` |
+| `description` | `""` | the per-row preview and the capability report, beside the probe's rows |
+| `preview_fields` | `()` | the per-row preview's Probe Inputs panel |
+| `default_scorers` | `()` | `usersim eval --scorers auto`, for a run that holds the probe's rows |
+| `assets_root` | `None`: the override roots only | `assets_dir()`, and through it the probe's loaders, the pre-flight and smoke |
+| `check_locale` | checks nothing: the probe keeps no bank per locale, and the pre-flight checks only that its asset folder holds bank files | the pre-flight, for each run locale, and the default `asset_problems`, for each locale folder the probe ships |
+| `bank_locale` | an India variant's own bank when it has one, else its base locale's | the pre-flight |
+| `authoring_guide` | `None` | the pre-flight, when a run asks for a locale the probe has no bank for |
+| `asset_problems` | `check_locale` on each locale folder the probe ships, when it defines one; else no problems | `usersim smoke` and `assert_probe_conforms` |
+| `themes` | `None`: no theme | run setup, which draws one per row into the `theme` column |
+| `seed_dataset` | `None`: no seed table | run setup, which attaches `<seed_dataset>.parquet` or `.jsonl` from the probe's asset folder and gives each of the probe's rows the columns of one of its rows, and the mix's other probes' rows those columns empty (the run's config lists them in `seed_dataset_columns`); a mix with two such probes is refused; smoke and `assert_probe_conforms` check the table is there |
+| `model_aliases` | `()` | run setup, which adds each alias the models file defines to every row's models, for the probes in the run's mix |
+| `asset_labels` | its own label | the setup fingerprint of stored rows, which counts the asset folders of each label as the probe's part, so an edit there gives only its rows new ids |
+| `output_columns` | `()` | the run's `side_effect_columns`; a column left out is dropped |
+| `supports_assistant_resampling` | `True`; `False` with the tool mixins, `True` again on `tool_calling` | judge-gated assistant resampling (`max_assistant_attempts > 1`) |
+| `bank_loader` | none: required on a `BankBackedProbe` | constructing a `BankBackedProbe`, for the row's locale |
+| `placeholder_warning_kind` | none: required on a `BankBackedProbe` | the warning a row records when its task is a placeholder, which the capability report counts |
+| `bank_version_key` | `None`: one bank per locale | where provenance records the bank's version |
+| `verbatim_field` | `"verbatim_text"` | `BankVerbatimMixin`: the task field turn 1 reads |
+| `turn1_instruction_template` | `""` | `CustomTurn1InstructionMixin`: the instruction turn 1 is written from |
+| `tool_loop_mode` | `"single"` | `ToolExecutionMixin`: one round of tool calls per turn, or with `"multi"` rounds until the assistant stops calling tools |
+| `tool_max_calls_per_turn` | `8` | `ToolExecutionMixin`: the most tool calls it runs in one turn. A call past it gets a reply saying it was not run and to answer the user with the results the assistant has; after such a reply, the turn ends with a reply made without tools |
+
+## Reusable Mixins (`core/probes.py`)
+
+- **`BankVerbatimMixin`:** Turn 1 comes verbatim from a bank entry.
+- **`BankReframingMixin`:** Turn 1 from a bank, followed by strategy reframings under pressure.
+- **`CustomTurn1InstructionMixin`:** Turn 1 written from an instruction template rather than a bank.
+- **`ToolCallingMixin`:** Offers tools to the assistant and blocks early stop until a tool is called.
+- **`ToolExecutionMixin`:** Runs tool calls against a probe-owned mock environment (`single` or `multi` round mode, with 429 cap handling).
+- **`AgenticMixin`:** Bank-seeded, single-user-turn, multi-step tool loop.
+
+## Reserved Metadata Keys
+
+The loop writes eight keys into `state.metadata` (`RESERVED_METADATA_KEYS`): `user_judge_ratings`, `assistant_judge_ratings`, `frustration_events`, `capitulation_checks`, `stopped_on_capitulation`, `capitulated_at_turn`, `user_followup_retries`, and `early_stop`. Probes read them and store their own state under prefixed keys.

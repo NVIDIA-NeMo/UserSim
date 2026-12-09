@@ -1,0 +1,79 @@
+---
+title: "Contributing"
+description: "How to open issues, sign off commits with DCO, run the test suite, and contribute to NeMo User Sim."
+---
+
+This guide covers developing on NeMo User Sim itself. If you are adding a domain-specific probe, scorer, capability, or backend, consider shipping it as an installable extension package first (see [Extension Architecture](/extending/overview)).
+
+## Issues Before Pull Requests
+
+Start with an issue using the [GitHub issue forms](https://github.com/NVIDIA-NeMo/UserSim/issues/new/choose), describing the problem and what you have already tried. A maintainer reviews it and adds the `triaged` label when the change fits the repository.
+
+If you do not have write access to `NVIDIA-NeMo/UserSim`, your pull request description must link an open `triaged` issue with one of:
+
+- `Fixes #<issue-number>`
+- `Closes #<issue-number>`
+- `Resolves #<issue-number>`
+
+Only the first reference counts. Security vulnerabilities are reported privately as described in `SECURITY.md`.
+
+## Developer Certificate of Origin (DCO)
+
+Every commit must carry a `Signed-off-by` trailer matching the commit author's email address:
+
+```bash
+git commit -s -m "fix(engine): describe your change"
+```
+
+The [DCO GitHub App](https://github.com/apps/dco) checks every pull request automatically. To sign off an existing branch, run `git rebase --signoff main`. To rerun a stale check, submit a pull request review containing `@dcoapp recheck` on its own line.
+
+## Pull Request Titles
+
+Pull request titles and commit subjects follow [Conventional Commits](https://www.conventionalcommits.org/):
+
+- Types: `feat`, `fix`, `refactor`, `perf`, `style`, `test`, `docs`, `build`, `ci`, `chore`
+- Optional scope naming the package or area (`fix(engine):`, `feat(cli):`, `docs(fern):`)
+- `!` for breaking changes to public extension contracts
+- Lowercase, imperative subject with no trailing period
+
+## Local Development Setup
+
+Requires Python 3.11 to 3.14 and [uv](https://docs.astral.sh/uv/) 0.13.4 or newer:
+
+```bash
+uv sync
+uv run usersim smoke
+```
+
+Run the standard offline verification suite before opening a pull request:
+
+```bash
+make check-all                 # ruff lint + format check
+make test                      # parallel pytest suite (fully mocked, no network)
+make smoke                     # offline end-to-end self-check
+make check-license-headers     # verify SPDX Apache-2.0 headers
+make check-doc-links           # verify tracked markdown links
+make check-notebooks-clean     # verify notebooks have stripped outputs
+make check-fern-docs           # verify Fern internal links and fern check
+```
+
+When touching packaging, assets, or entry points, also run:
+
+```bash
+make check-dist                # build sdist + wheel, twine check, clean-venv smoke
+make check-extensions          # install out-of-tree extension + template + my-bookings
+make check-new-probe           # verify template probe passes shared tests
+```
+
+## AI-Assisted Contributions
+
+Coding agents are welcome, and contributors remain accountable for every line submitted:
+
+- Record investigation evidence in the issue's "Prior investigation" field.
+- Keep branch names, commit messages, and pull request descriptions focused on the change itself rather than session transcripts.
+- Review every diff yourself before opening a pull request.
+
+## Adding a Hook or Built-In Probe
+
+- If an extension needs a new hook on `BaseProbe`, open an issue describing the use case before editing `engine/core/`.
+- Full contributor guidelines, release procedures, and coding conventions live in [`CONTRIBUTING.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/CONTRIBUTING.md) in the repository root.

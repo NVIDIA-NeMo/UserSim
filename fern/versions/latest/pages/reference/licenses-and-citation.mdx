@@ -1,0 +1,37 @@
+---
+title: "Licenses & Citation"
+description: "Software license (Apache-2.0), Nemotron-Personas dataset terms, third-party asset provenance, and community extensions."
+---
+
+## Software License
+
+NeMo User Sim's source code is licensed under [Apache-2.0](https://github.com/NVIDIA-NeMo/UserSim/blob/main/LICENSE).
+
+## Persona Dataset Licensing
+
+Persona datasets are downloaded separately and carry their own license terms:
+
+- **Extended Nemotron-Personas on NGC:** Licensed under the [NVIDIA Dataset License Agreement](https://assets.ngc.nvidia.com/products/api-catalog/legal/Personas-Dataset-NVIDIA-Training-Dataset-License-Agreement-2025-11-26.pdf), permitting use, reproduction, modification, and derivative works for training and developing AI solutions with no non-commercial restriction, subject to an **AI ethics clause**.
+- **Nemotron-Personas on Hugging Face:** Released under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+## Third-Party Tool Catalog Provenance
+
+The `tool_calling` probe's bundled catalog (`3,397` tools across `143` toolsets) combines schemas derived from public tool-calling benchmarks (UltraTools, ToolEyes, API-Bank, RestGPT, AutoTools) alongside custom toolsets. Every row records its upstream source in `toolset_source`, and pinned commits, conversion rules, and upstream licenses are documented in [`src/usersim/engine/probes/tool_calling/assets/tool_calling/README.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/src/usersim/engine/probes/tool_calling/assets/tool_calling/README.md).
+
+## Community Probes and Extensions
+
+Published extension packages that plug into `usersim.*` entry points can be listed in the community registry by opening a pull request with the package name, install link, and a one-line summary of what failure mode it targets. See [Extension Architecture](/extending/overview) and [Contributing](/getting-started/contributing).
+
+## Citing NeMo User Sim
+
+If you use NeMo User Sim in your research or engineering evaluations, please cite the repository:
+
+```bibtex
+@software{nvidia_nemo_user_sim,
+  title        = {NVIDIA NeMo User Sim},
+  author       = {NVIDIA NeMo Team},
+  year         = {2026},
+  url          = {https://github.com/NVIDIA-NeMo/UserSim},
+  license      = {Apache-2.0}
+}
+```
