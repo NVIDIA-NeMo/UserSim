@@ -49,7 +49,7 @@ navigation:
       - page: Evaluator, Reporting & Selection
         slug: evaluator-reporting-selection
         path: ./latest/pages/architecture/evaluator-reporting-selection.mdx
-      - page: CLI, Assets & Plugins
+      - page: Assets, Pre-Flight & CLI Wiring
         slug: cli-assets-plugins
         path: ./latest/pages/architecture/cli-assets-plugins.mdx
   - section: Probes
@@ -82,13 +82,13 @@ navigation:
   - section: Guides
     slug: guides
     contents:
-      - page: Connecting Your Model or Agent
+      - page: Models, Providers & Agents
         slug: connecting-models
         path: ./latest/pages/guides/connecting-models.mdx
       - page: Running Simulations
         slug: running-simulations
         path: ./latest/pages/guides/running-simulations.mdx
-      - page: Outputs & Dashboards
+      - page: Dashboards & Sim Health
         slug: outputs-and-dashboards
         path: ./latest/pages/guides/outputs-and-dashboards.mdx
       - page: Notebooks
@@ -124,15 +124,9 @@ navigation:
       - page: CLI Reference
         slug: cli
         path: ./latest/pages/reference/cli.mdx
-      - page: Models Configuration
-        slug: models
-        path: ./latest/pages/reference/models.mdx
       - page: Outputs & Schemas
         slug: outputs
         path: ./latest/pages/reference/outputs.mdx
-  - section: Community
-    slug: community
-    contents:
       - page: Licenses & Citation
         slug: licenses-and-citation
-        path: ./latest/pages/community/licenses-and-citation.mdx
+        path: ./latest/pages/reference/licenses-and-citation.mdx

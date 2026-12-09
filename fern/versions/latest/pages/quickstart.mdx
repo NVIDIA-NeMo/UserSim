@@ -1,48 +1,18 @@
 ---
 title: "Quickstart"
-description: "Go from a clean install to your first simulated trajectories, capability dashboard, and curated training dataset."
+description: "Run your first multi-turn simulation, out-of-sim evaluation, capability dashboard, and dataset curation."
 ---
 
-This guide walks through a complete end-to-end run: offline verification, simulating multi-turn conversations, scoring them out of sim, rendering the capability dashboard, and curating passing trajectories.
+This guide assumes you have installed `usersim`, exported your inference API key, and downloaded at least one persona dataset (such as `en_US`). If you have not done that yet, start with [Installation & Setup](/getting-started/installation).
 
 <Frame caption="The core workflow from installation to capability reporting and dataset curation.">
   ![From install to capability report in five steps: pip install usersim, download personas, simulate, eval, and report.](/images/getting_started.jpg)
 </Frame>
 
-## 1. Verify Your Install Offline (Free)
-
-Install `usersim` in a Python 3.11+ virtual environment and confirm everything resolves before making any network calls:
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install usersim
-
-# Offline self-check: resolves models, probe assets, and extension seams
-usersim smoke
-
-# Preview a run plan without calling a model
-usersim simulate --dry-run --locale en_US --num-rows 2 --out output/trajectories
-```
-
-## 2. Configure Keys and Download Personas
+## 1. Simulate, Evaluate, and Report
 
 <Note>
-Persona datasets are downloaded once per locale from NGC through Data Designer. See [Installation & Setup](/getting-started/installation) for macOS and Windows NGC CLI instructions.
-</Note>
-
-```bash
-export NVIDIA_API_KEY="your-key-from-build.nvidia.com"
-export NGC_CLI_API_KEY="your-key-from-ngc.nvidia.com"
-
-usersim setup-ngc                              # Linux only; use NVIDIA's installer elsewhere
-ngc config set                                 # store your NGC key and org once
-data-designer download personas --locale en_US # ~1.2 GB, downloaded once
-```
-
-## 3. Simulate, Evaluate, and Report
-
-<Note>
-`usersim simulate` and `usersim eval` make live, billable model calls. `usersim report`, `usersim rescore`, and `usersim select` run completely offline.
+`usersim simulate` and `usersim eval` make live, billable model calls. `usersim smoke`, `--dry-run`, `usersim report`, `usersim rescore`, and `usersim select` run completely offline.
 </Note>
 
 ```bash
@@ -58,9 +28,9 @@ usersim report --trajectories output/trajectories --evaluations output/evaluatio
 
 `usersim report` prints a clickable `file://` URL to `index.html`. Pass `--open` to launch it in your browser, or `--list-runs` to inspect available runs.
 
-## 4. Target Specific Probes and Locales
+## 2. Target Specific Probes and Locales
 
-Pick any registered probe with `--probe-mix` and tune per-probe settings with `--probe-option LABEL.SETTING=VALUE`:
+Pick any registered probe with `--probe-mix` and pass per-probe settings with `--probe-option LABEL.SETTING=VALUE`:
 
 ```bash
 # Sovereign-AI evaluation in Japanese (after downloading ja_JP personas)
@@ -75,9 +45,9 @@ usersim simulate --locale en_US --num-rows 20 \
   --out output/finance_trajectories
 ```
 
-## 5. Run a Controlled A/B Comparison on Identical Users
+## 3. Run a Controlled A/B Comparison on Identical Users
 
-Materialize resolved inputs once, then run each assistant configuration over the exact same simulated users and scenarios:
+Materialize resolved inputs once offline, then run each assistant configuration over the exact same simulated users and scenarios:
 
 ```bash
 usersim simulate --locale en_US --num-rows 50 --materialize-inputs --out rows.jsonl
@@ -87,7 +57,7 @@ usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/traj
 
 Both runs preserve each stored row's identifier as `input_id` so trajectories pair cleanly across setups.
 
-## 6. Curate Training Data (Offline)
+## 4. Curate Training Data (Offline)
 
 Turn the same trajectories into a filtered dataset with a funnel manifest recording why each row passed or dropped:
 
@@ -99,6 +69,6 @@ usersim select --trajectories output/trajectories \
 
 ## Next Steps
 
-- [Connecting Your Model or Agent](/guides/connecting-models): switch providers, use vLLM or OpenRouter, or host episodes in your own agent loop.
+- [Models, Providers & Agents](/guides/connecting-models): switch providers, point at vLLM or NIM, or host episodes in your own agent loop.
 - [Probe Catalog](/probes/overview): inspect all 14 probes and what failure modes each catches.
-- [Outputs & Dashboards](/guides/outputs-and-dashboards): understand the capability matrix, Sim Health, and multi-model comparison API.
+- [Dashboards & Sim Health](/guides/outputs-and-dashboards): interpret the capability matrix, Sim Health, and multi-model comparison API.

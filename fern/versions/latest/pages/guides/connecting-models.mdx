@@ -1,34 +1,46 @@
 ---
-title: "Connecting Your Model or Agent"
-description: "Point NeMo User Sim at NVIDIA Build, OpenAI, OpenRouter, vLLM, NIM, or a custom agent harness."
+title: "Models, Providers & Agents"
+description: "Configure built-in providers, custom OpenAI-compatible endpoints (vLLM/NIM), role aliases, replay_reasoning, and custom agent harnesses."
 ---
 
-Every model call in NeMo User Sim flows through `usersim.engine.core.llm` and Data Designer's model registry, so swapping providers, self-hosted servers, or custom agent loops requires zero changes to probe code.
+Every model call in NeMo User Sim flows through `usersim.engine.core.llm` and Data Designer's model registry, configured via TOML files (`usersim.engine.models_file`). Swapping providers, self-hosted endpoints, or custom agent loops requires zero changes to probe code.
 
-## Option 1: Use a Built-In Provider Config
+## Bundled Provider Configs
 
 Three TOML configs ship with `usersim`, each needing only its provider's API key:
 
+| File | Provider | Credential Env Var |
+|---|---|---|
+| `src/usersim/cli/models_default.toml` (default) | `nvidia` (build.nvidia.com) | `NVIDIA_API_KEY` |
+| `src/usersim/cli/models_openai.toml` | `openai` | `OPENAI_API_KEY` |
+| `src/usersim/cli/models_openrouter.toml` | `openrouter` | `OPENROUTER_API_KEY` |
+
 ```bash
-# NVIDIA Build (default, reads NVIDIA_API_KEY)
+# NVIDIA Build (default)
 usersim simulate --locale en_US --num-rows 20 --out output/trajectories
 
-# OpenAI (reads OPENAI_API_KEY)
+# OpenAI or OpenRouter
 usersim simulate --models src/usersim/cli/models_openai.toml --locale en_US --num-rows 20 --out output/trajectories
-
-# OpenRouter (reads OPENROUTER_API_KEY)
 usersim simulate --models src/usersim/cli/models_openrouter.toml --locale en_US --num-rows 20 --out output/trajectories
 ```
 
-Override any individual alias on the command line without editing a file:
+## Role Aliases
 
-```bash
-usersim simulate --model assistant_model=google/gemma-4-31b-it --parallel 8 --locale en_US --num-rows 20 --out output/trajectories
-```
+| Alias | Required By | Purpose |
+|---|---|---|
+| `user_model` | `simulate` | Plays the persona-grounded simulated user |
+| `assistant_model` | `simulate` | The model under test |
+| `judge_model` | `simulate` | In-sim user-turn gate and per-turn assistant quality judge |
+| `api_response_model` | `tool_calling` | Simulates API responses for valid tool calls (`max_tokens = 16384` recommended) |
+| `summary_model` | Optional (`simulate`) | Context summaries, early-stop checks, capitulation checks, and India-variant translation (falls back to `user_model`) |
+| `evaluator_model` | `eval` | Out-of-sim rubric judge (kept separate from `judge_model` so both can be sized independently) |
+| `api_response_judge_model` | Optional (`tool_calling`) | Validates simulated API responses before the assistant sees them (falls back to `judge_model`) |
+| `embedding_model` | Optional (`financial_services`) | Dense/hybrid query embeddings matching corpus vectors (falls back to lexical search if omitted) |
+| `doc_gen_model` / `asset_judge_model` | `gen-assets` / `evaluate-assets` | Document cluster generation and asset quality scoring |
 
-## Option 2: Point at vLLM, NIM, or Any OpenAI-Compatible Endpoint
+## Connecting vLLM, NIM, or Any OpenAI-Compatible Endpoint
 
-Create a custom TOML file declaring your provider and the six core aliases (`user_model`, `assistant_model`, `api_response_model`, `judge_model`, `summary_model`, `evaluator_model`). Keep API keys as environment-variable names, never literal secrets:
+Create a custom TOML file declaring your provider and the role aliases you use. Keep `api_key` set to an environment-variable name, never a literal secret:
 
 ```toml
 [[providers]]
@@ -47,12 +59,16 @@ models = [
 ]
 ```
 
-Pass `--models my_models.toml` to `usersim simulate` and `usersim eval`. Validate connectivity and schema resolution first with `--dry-run`.
+Pass `--models my_models.toml` to `usersim simulate` and `usersim eval`, and test resolution offline first with `--dry-run`.
 
-### Preserved Thinking (`replay_reasoning`)
+### Per-Model Defaults (`engine/model_catalog.py`)
 
-For models trained to receive their own earlier thinking traces, set `replay_reasoning = true` on the `assistant_model` row in your models TOML. This requires an OpenAI-compatible provider and stored reasoning (not `--no-store-reasoning`), and automatically disables assistant-history compression for that model.
+`usersim.engine.model_catalog` stores sampling defaults (`temperature`, `top_p`, `max_tokens`, and model-family `extra_body` fields) for known public models. Any parameter set on a TOML row overrides the catalog field by field.
 
-## Option 3: Connect a Custom Agent Harness (`ProbeEpisodeRuntime`)
+### Preserved Thinking (`replay_reasoning = true`)
 
-If your system under test is a multi-step agent harness (LangGraph, custom tool orchestrator, or NeMo Gym) rather than a single chat-completion endpoint, drive User Sim through [`ProbeEpisodeRuntime`](/extending/external-runtime). User Sim pauses its native probe coroutine at every model activation and hands you exact messages, tools, and parameters, then executes tools and checks gates inside its own loop.
+For models trained to receive their own earlier thinking traces, set `replay_reasoning = true` on the `assistant_model` row. Config validation fails closed if `replay_reasoning` is set on any other alias, if `--no-store-reasoning` is passed, or if the assistant's provider is not OpenAI-compatible. Enabling it automatically disables assistant-history compression for that model.
+
+## Connecting a Custom Agent Harness (`ProbeEpisodeRuntime`)
+
+If your system under test is a multi-step agent harness (LangGraph, a custom tool orchestrator, or NeMo Gym) rather than a single chat-completion endpoint, drive User Sim through [`ProbeEpisodeRuntime`](/extending/external-runtime). User Sim pauses its native probe coroutine at every model activation and hands you exact messages, tools, and parameters while keeping turn gates, tool execution, and finalization inside User Sim.
