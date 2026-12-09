@@ -1,0 +1,36 @@
+---
+title: "Notebooks"
+description: "Interactive Jupyter walkthrough notebooks mirroring the User Sim CLI pipeline."
+---
+
+The `notebooks/` directory mirrors the CLI workflow for interactive iteration, rich trajectory previews, and small-batch experimentation.
+
+## Setup
+
+Jupyter is included in the `dev` dependency group (deliberately excluded from core runtime dependencies so `pip install usersim` stays lightweight):
+
+```bash
+uv sync
+uv run jupyter lab
+```
+
+To register a named kernel visible to editors that discover kernels system-wide:
+
+```bash
+make install-kernel     # registers "User Sim (.venv)"
+```
+
+Committed notebooks carry stripped outputs (`make check-notebooks-clean`) so machine-specific paths and model outputs never enter version control. `tests/test_notebooks.py` verifies every notebook's `usersim` imports and function keyword arguments statically on every test run.
+
+## Available Notebooks
+
+| Notebook | Purpose | Model Calls |
+|---|---|---|
+| [`notebooks/01_simulate.ipynb`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/notebooks/01_simulate.ipynb) | Configure locales, probe presets, and probe options; run simulation and inspect Rich conversation previews | Live / billable |
+| [`notebooks/02_evaluate_simulation.ipynb`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/notebooks/02_evaluate_simulation.ipynb) | Run the trajectory evaluator and generate the capability dashboard artifacts | Live / billable (`eval`); offline (`report`) |
+| [`notebooks/03_extract_training_data.ipynb`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/notebooks/03_extract_training_data.ipynb) | Apply selection profiles (`generous` / `strict`) and inspect SFT and pairwise export shapes | Free / offline |
+| [`src/usersim/engine/probes/financial_services/asset_gen/notebooks/finance_assets.ipynb`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/src/usersim/engine/probes/financial_services/asset_gen/notebooks/finance_assets.ipynb) | Generate, validate, and judge-evaluate a `financial_services` locale bank | Live / billable (`gen` / `evaluate`); offline (`validate`) |
+
+## Notebook or CLI?
+
+Both call the same underlying factories and produce identical Parquet and report artifacts. Prefer notebooks for interactive inspection and small exploratory runs; prefer the CLI (`usersim simulate`, `usersim eval`, `usersim report`, `usersim select`) for unattended, reproducible, and scripted pipelines.

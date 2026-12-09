@@ -1,0 +1,58 @@
+---
+title: "Extension Architecture"
+description: "Add probes, scorers, asset domains, capabilities, backends, and CLI commands without forking User Sim."
+---
+
+Every registry in NeMo User Sim merges built-ins with installed packages discovered through standard Python entry points. **You do not need to fork or edit User Sim** to ship proprietary probes, custom scorers, private asset domains, execution backends, capabilities, or CLI subcommands.
+
+<Frame caption="Out-of-tree packages plug directly into User Sim's core registries through standard Python entry points and share the same validation path as built-ins.">
+  ![NeMo User Sim extension architecture: an installable package advertises entry points across six active usersim.* groups, discovered by core/_extensions.py into each core registry and verified offline with usersim.testing and usersim smoke.](/images/extension-architecture.jpg)
+</Frame>
+
+## Seven Entry-Point Groups
+
+Data Designer calls its own column-generator mechanism *plugins* (`conversation-simulator`, `trajectory-evaluator`). User Sim's seven entry-point groups are called **extensions** throughout:
+
+| Group | Advertise | Merged Into |
+|---|---|---|
+| `usersim.probes` | A `BaseProbe` subclass or its module | Probe registry (`--probe-mix`) |
+| `usersim.scorers` | A module calling `register_scorer` | Scorer registry (`--scorers`) |
+| `usersim.asset_domains` | An `AssetDomain` or zero-arg factory | `gen-assets` / `validate-assets` / `evaluate-assets` |
+| `usersim.backends` | An `ExecutionBackend` implementation | `--backend` choices |
+| `usersim.capabilities` | A `CapabilityDefinition`, iterable, or module with `CAPABILITIES` and optional `AXIS_DESCRIPTIONS` | Capability matrix and evidence cards |
+| `usersim.commands` | A `register(subparsers)` callable | `usersim --help` |
+| `usersim.toolset_sources` | *(reserved)* | n/a |
+
+Declare entry points in your package's `pyproject.toml`:
+
+```toml
+[project.entry-points."usersim.probes"]
+my_bookings = "my_bookings.probe:BookingProbe"
+```
+
+## Prefixing and Collision Rules
+
+- **Prefix every name:** Probe labels, scorer names, capability IDs, asset domains, commands, `output_columns`, `placeholder_warning_kind`, and `state.metadata` keys must carry your package's prefix (for example `my_bookings`, `my_used_placeholder_booking`). Unprefixed names belong to built-ins.
+- **No silent overwrites:** Registering a different probe or scorer under a taken name raises `ProbeRegistrationError` or `ScorerRegistrationError` (for an extension, the conflicting load is skipped with a warning and the built-in stays). If two external packages advertise the same entry-point name in a group, neither is loaded and both are named in a warning.
+- **Deterministic discovery:** Entry points load in alphabetical order by entry-point name, never by `pip install` order. A broken extension logs a warning and is skipped rather than crashing `usersim --help`.
+- **Test isolation:** Setting `USERSIM_DISABLE_EXTENSIONS=1` disables discovery completely (enforced automatically by `usersim.testing.pytest_plugin`).
+
+## Closing the Reporting Seam (`usersim.capabilities`)
+
+A probe with a registered class, scorer, and assets will simulate and score cleanly, and still be **absent from the capability dashboard** unless it declares `CapabilityDefinition` entries via `usersim.capabilities`. Export `CAPABILITIES` and optional `AXIS_DESCRIPTIONS` from a definitions-only module (importing no probe runtime code).
+
+## Conformance Checks and Verification
+
+`usersim.testing` publishes the exact conformance checks that run against every built-in:
+
+```python
+from usersim.testing import assert_probe_conforms, assert_scorer_conforms
+
+def test_my_probe_conforms():
+    assert_probe_conforms("my_bookings")
+
+async def test_my_scorer_conforms():
+    await assert_scorer_conforms("my_bookings")
+```
+
+Run `usersim smoke` after installing your extension to verify entry-point discovery and asset checks offline. See [Writing an Extension Package](/extending/extension-package) for a complete worked package.

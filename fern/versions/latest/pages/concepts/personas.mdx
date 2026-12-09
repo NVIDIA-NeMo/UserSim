@@ -1,0 +1,39 @@
+---
+title: "Personas & Behavior"
+description: "How Nemotron-Personas datasets and OCEAN personality traits shape realistic simulated users."
+---
+
+Every simulated user in NeMo User Sim is sampled from [Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas), a collection of census-grounded synthetic populations. Rather than asking a model to invent a generic user, each conversation starts with an individual whose demographics, language, occupation, education, and personality traits are jointly realistic for their country.
+
+## Extended NGC Datasets
+
+NeMo User Sim samples the **extended NGC distribution** of Nemotron-Personas, which adds names, OCEAN personality traits, and domain facets beyond the Hugging Face collection. Each persona row carries:
+
+- **Demographics:** name, age, sex, location (city, district, region, country), education level, occupation, and a native-language persona narrative.
+- **OCEAN personality traits:** openness, conscientiousness, extraversion, agreeableness, and neuroticism (`t_score`, `label`, and `description`).
+- **Derived behavioral profile:** `compute_behavioral_profile()` converts OCEAN traits plus education, occupation, and age into `patience`, `verbosity`, `cooperativeness`, `tech_literacy`, `error_proneness`, `user_interaction_style`, and `disclosure_style`.
+
+Every row is synthetic, generated through probabilistic graphical models to match census marginals and correlations rather than copied from real individuals.
+
+## Stable Persona Identity
+
+Each persona is assigned a content-hashed `persona_uuid` (`usersim.engine.core.identity`). The same persona carries the same `persona_uuid` across runs, and when you store resolved rows with `usersim simulate --materialize-inputs`, replaying those rows with `--inputs` brings back the exact same cast of simulated users for controlled model comparisons.
+
+## Downloading Persona Datasets
+
+Persona datasets are downloaded once per locale via Data Designer and stored in `~/.data-designer/managed-assets/datasets/`:
+
+```bash
+export NGC_CLI_API_KEY="your-ngc-key"
+usersim setup-ngc                                # Linux; elsewhere use NVIDIA's installer
+ngc config set                                   # store key and org once
+data-designer download personas --list           # view all available locales and sizes
+data-designer download personas --locale en_US   # download one locale (~1.2 GB)
+```
+
+All 11 shipped locales have managed datasets in Data Designer: `en_US`, `en_IN`, `en_SG`, `en_GB`, `hi_Deva_IN`, `hi_Latn_IN`, `pt_BR`, `fr_FR`, `de_DE`, `ja_JP`, and `ko_KR`. See [Installation & Setup](/getting-started/installation) for platform notes.
+
+## Exported Persona Columns and Licensing
+
+- **Export defaults:** `usersim select` writes derived and aggregate persona fields (such as age bin and interaction style) by default, omitting verbatim source persona text and protected attributes (`persona_religion_language_context`) unless explicitly requested via `--schema full` or group tokens (`persona_verbatim`, `persona_protected`).
+- **Licensing:** Persona datasets carry their own license separate from User Sim's Apache-2.0 code license. See [Licenses & Citation](/community/licenses-and-citation) for full links to the NGC NVIDIA Dataset License Agreement (which includes an AI ethics clause) and Hugging Face CC BY 4.0 terms.

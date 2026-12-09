@@ -1,0 +1,42 @@
+---
+title: "Training Data & NeMo Gym"
+description: "Turn simulated trajectories into quality-gated training datasets with usersim select or run RL directly in NeMo Gym."
+---
+
+Every NeMo User Sim run produces two outputs from the same conversations: evaluation signal and training data. You can either curate offline trajectories into SFT/preference datasets with `usersim select`, or connect User Sim directly to [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) for multi-turn RL training using the exact same probe loop.
+
+## Curating Datasets with `usersim select` (Offline)
+
+`usersim select` joins trajectory and evaluation Parquets, applies a declarative `SelectionProfile`, and writes the passing subset alongside a funnel manifest recording why every row passed or dropped. No LLM calls are made.
+
+```bash
+usersim select \
+  --trajectories output/trajectories \
+  --evaluations output/evaluations \
+  --profile strict \
+  --stratify-by locale,probe_family \
+  --holdout-fraction 0.1 \
+  --out output/curated
+```
+
+Two profiles ship out of the box:
+
+- **`generous`:** keeps completed trajectories that pass core quality floors and lack critical violations; missing or not-applicable scorers do not drop rows.
+- **`strict`:** tightens per-axis floors and simulator-health caps (`n_user_role_violations`, `n_user_language_violations`, `n_fourth_wall_triggers`, `n_assistant_inline_failures`) for higher-precision curation.
+
+### Stratification, Holdouts, and Export Privacy
+
+- **Water-filling quota stratification (`--stratify-by`):** distributes `--max-records` evenly across groups (for example `locale,probe_family`) and takes the highest-quality rows within each stratum so easy probes cannot crowd out harder ones.
+- **Persona-level holdouts (`--holdout-fraction`):** deterministically tags personas into `train` or `holdout` in `selection_split` via `persona_uuid`.
+- **Schema privacy:** default exports include derived/aggregate persona columns (`persona_age_bin`, `user_interaction_style`) and omit raw verbatim personas and protected attributes (`persona_religion_language_context`) unless requested with `--schema full`.
+- **Reasoning-trace governance:** `conversation_messages` retains `reasoning_content` when captured. Pass `--no-store-reasoning` at simulation time if assistant thinking traces should not enter exported datasets.
+- **Hugging Face Hub export:** pass `--hf-repo <org/dataset>` to publish with an auto-generated dataset card.
+
+## Native NeMo Gym Integration (Single-Loop Parity)
+
+NeMo User Sim ships as the native [`nemo_user_sim` environment](https://github.com/NVIDIA-NeMo/Gym/tree/main/environments/nemo_user_sim) in NeMo Gym:
+
+- **One probe loop everywhere:** Gym does not reimplement User Sim's conversation loop. It drives User Sim through [`ProbeEpisodeRuntime`](/extending/external-runtime), which runs the unmodified probe coroutine and pauses at each model boundary. User-turn gates, frustration escalation, tool execution, resampling, and finalization remain identical between offline evaluation and RL rollouts.
+- **Automatic task coverage:** Gym builds tasks from registered User Sim probes, so custom probes added via `usersim.probes` entry points reach Gym automatically.
+- **Training-mode switches:** Use `--no-assistant-judge` (or `assistant_judge=False` on `ConversationSimulatorConfig`) during large RL rollout runs when you want to skip the per-turn in-sim assistant judge and rely on end-of-episode reward scoring.
+- **Assistant-only token capture:** Gym turns User Sim's evaluator/scorer verdicts into rewards while masking user and tool tokens so training updates apply cleanly to assistant turns.

@@ -1,0 +1,58 @@
+---
+title: "Connecting Your Model or Agent"
+description: "Point NeMo User Sim at NVIDIA Build, OpenAI, OpenRouter, vLLM, NIM, or a custom agent harness."
+---
+
+Every model call in NeMo User Sim flows through `usersim.engine.core.llm` and Data Designer's model registry, so swapping providers, self-hosted servers, or custom agent loops requires zero changes to probe code.
+
+## Option 1: Use a Built-In Provider Config
+
+Three TOML configs ship with `usersim`, each needing only its provider's API key:
+
+```bash
+# NVIDIA Build (default, reads NVIDIA_API_KEY)
+usersim simulate --locale en_US --num-rows 20 --out output/trajectories
+
+# OpenAI (reads OPENAI_API_KEY)
+usersim simulate --models src/usersim/cli/models_openai.toml --locale en_US --num-rows 20 --out output/trajectories
+
+# OpenRouter (reads OPENROUTER_API_KEY)
+usersim simulate --models src/usersim/cli/models_openrouter.toml --locale en_US --num-rows 20 --out output/trajectories
+```
+
+Override any individual alias on the command line without editing a file:
+
+```bash
+usersim simulate --model assistant_model=google/gemma-4-31b-it --parallel 8 --locale en_US --num-rows 20 --out output/trajectories
+```
+
+## Option 2: Point at vLLM, NIM, or Any OpenAI-Compatible Endpoint
+
+Create a custom TOML file declaring your provider and the six core aliases (`user_model`, `assistant_model`, `api_response_model`, `judge_model`, `summary_model`, `evaluator_model`). Keep API keys as environment-variable names, never literal secrets:
+
+```toml
+[[providers]]
+name = "local-vllm"
+endpoint = "http://127.0.0.1:8000/v1"
+provider_type = "openai"
+api_key = "VLLM_API_KEY"
+
+models = [
+  { alias = "user_model",         model = "openai/gpt-oss-20b",                    provider = "nvidia",     max_parallel_requests = 4, timeout = 300 },
+  { alias = "assistant_model",    model = "my-org/my-model",                       provider = "local-vllm", max_parallel_requests = 8, timeout = 300 },
+  { alias = "api_response_model", model = "openai/gpt-oss-20b",                    provider = "nvidia",     max_parallel_requests = 4, timeout = 300, max_tokens = 16384 },
+  { alias = "judge_model",        model = "nvidia/nemotron-3.5-lightning-30b-a3b", provider = "nvidia",     max_parallel_requests = 4, timeout = 300 },
+  { alias = "summary_model",      model = "openai/gpt-oss-20b",                    provider = "nvidia",     max_parallel_requests = 4, timeout = 300 },
+  { alias = "evaluator_model",    model = "nvidia/nemotron-3.5-lightning-30b-a3b", provider = "nvidia",     max_parallel_requests = 4, timeout = 300 },
+]
+```
+
+Pass `--models my_models.toml` to `usersim simulate` and `usersim eval`. Validate connectivity and schema resolution first with `--dry-run`.
+
+### Preserved Thinking (`replay_reasoning`)
+
+For models trained to receive their own earlier thinking traces, set `replay_reasoning = true` on the `assistant_model` row in your models TOML. This requires an OpenAI-compatible provider and stored reasoning (not `--no-store-reasoning`), and automatically disables assistant-history compression for that model.
+
+## Option 3: Connect a Custom Agent Harness (`ProbeEpisodeRuntime`)
+
+If your system under test is a multi-step agent harness (LangGraph, custom tool orchestrator, or NeMo Gym) rather than a single chat-completion endpoint, drive User Sim through [`ProbeEpisodeRuntime`](/extending/external-runtime). User Sim pauses its native probe coroutine at every model activation and hands you exact messages, tools, and parameters, then executes tools and checks gates inside its own loop.

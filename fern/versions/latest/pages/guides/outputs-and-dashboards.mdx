@@ -1,0 +1,59 @@
+---
+title: "Outputs & Dashboards"
+description: "Render capability dashboards, inspect Sim Health diagnostics, and run multi-model bake-offs offline."
+---
+
+Every reporting step in NeMo User Sim runs completely offline over Parquet files (pandas, JSON, and HTML) with zero LLM calls.
+
+## Single-Run Capability Dashboard (`usersim report`)
+
+```bash
+usersim report \
+  --trajectories output/trajectories \
+  --evaluations output/evaluations \
+  --out output/report/
+```
+
+Pass `--open` to launch `index.html` in your default browser, or `--list-runs` to inspect available run IDs.
+
+`usersim report` writes five artifacts under `output/report/run=<id>/`:
+
+| File | Contents |
+|---|---|
+| `index.html` | Self-contained interactive dashboard (React + Vega-Lite from pinned CDN with CSP, plus inline offline fallback DOM) |
+| `report_manifest.json` | Run provenance, token decompositions, and configuration snapshot |
+| `capability_matrix.json` | Every `capability x locale` cell with state, score, threshold, per-axis scores, provenance counts, and lowest-scoring evidence snippets |
+| `coverage_summary.json` | Populated `locale x probe_family` counts and scorer health |
+| `triage_queue.json` | Non-ready cells ordered for inspection with suggested next actions |
+
+### Reading Capability Cells
+
+Each cell in the capability matrix reports:
+
+- **`state`:** `ready`, `blocked` (below threshold or failed a must-pass critical axis), `insufficient_evidence` (`n < min_n`), or `missing`.
+- **`n` / `n_total`:** how many trajectories produced usable evidence out of all eligible rows in that locale.
+- **`axis_scores` & `failed_critical_axes`:** per-axis means so a high composite mean never hides a broken critical check.
+- **`evidence_level`:** `measured`, `underpowered`, `unreviewed` (when every contributing row rests on `placeholder: true` or machine-translated content), or `missing`.
+
+### Sim Health Panel
+
+Every dashboard embeds a **Sim Health** rollup built by `usersim.reporting.sim_health` answering *"did the simulator itself behave?"*:
+
+- **Trajectory yield & failure taxonomy:** `failure_class x failure_attribution` counts by locale (distinguishing user-model, assistant-model, judge-model, API-response, and infrastructure failures).
+- **Behavioral realism:** D1 front-loading ratio, D2 polite turn fraction, D3 verbosity CV, D4 frustration markers, and MATTR lexical diversity stratified by `user_interaction_style`.
+- **Outcome counters & resource profile:** per-model calls, tokens (with post-hoc reasoning token estimates), response lengths by locale, and `n_user_language_violations`.
+
+## Multi-Model Comparison Dashboard (Python API)
+
+To compare two or more evaluated runs side by side, call the comparison library API in `usersim.reporting`:
+
+```python
+from pathlib import Path
+from usersim.reporting import build_comparison_report, write_comparison_dashboard_artifacts
+
+manifests = sorted(Path("output/report").glob("run=*/report_manifest.json"))
+comparison = build_comparison_report(manifests)
+write_comparison_dashboard_artifacts(comparison, Path("output/comparison"))
+```
+
+The comparison dashboard renders six layers with locked per-model colors and shapes, hard-failing on mismatched `eval_column`: Sim Health comparison, leaderboard and verbosity headline, Quality-vs-Verbosity Pareto scatter, per-locale token heatmap, per-locale capability bars, per-capability locale facets, and coverage matrix.

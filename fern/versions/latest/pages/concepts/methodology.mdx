@@ -1,0 +1,42 @@
+---
+title: "Methodology"
+description: "Why population-grounded simulation works, how behavioral realism and context management are designed, and how to read results."
+---
+
+NeMo User Sim treats user simulation as a measurement instrument: start from a census-grounded synthetic population, model interaction behavior explicitly, run auditable multi-turn probes, and verify simulator health alongside assistant scores.
+
+## Why This Problem Is Hard
+
+Teams building models and agents face three compounding challenges:
+
+- **The cold-start problem:** you need realistic user traffic to find failures and improve your model, but you have no traffic before launch, and early adopters rarely reflect your target population.
+- **The coverage problem:** even with production traffic, real logs under-represent rare high-stakes agentic workflows, adversarial multi-turn pressure, low digital literacy users, and languages you have not launched in yet.
+- **The multilingual and sovereign-AI challenge:** building models outside English requires testing how different demographics within a country interact in their own language and institutional context.
+
+Static benchmarks freeze tasks first and bolt on generic prompts. Prompting an LLM to "act as a user" produces unrealistically polite, articulate, homogeneous transcripts. NeMo User Sim instead pairs census-grounded personas from [Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas) with a general-purpose multi-turn probe engine.
+
+## Behavioral Realism
+
+User Sim implements four behavioral realism mechanisms inspired by [Zhou et al. (2026)](https://arxiv.org/abs/2603.11245), each measurable in the output via `Sim Health`:
+
+- **Incremental disclosure:** by default, 60% of users withhold specific details initially and reveal them only when asked or when naturally relevant (`incremental_disclosure_ratio = 0.6`), while 40% share everything upfront.
+- **OCEAN-grounded interaction style:** each persona's neuroticism, agreeableness, and derived patience scores assign one of five styles: `cooperative`, `neutral`, `impatient`, `frustrated`, or `confrontational`.
+- **Reactive frustration:** when conversations run long or assistant replies fail quality checks, the simulated user receives escalating frustration prompts (pushing back, repeating requests, or threatening to leave). Frustration reacts to heuristic response-shape failures and, when the per-turn assistant judge is enabled, judge failures (excluding `[UNGROUNDED]` tool-grounding failures that the user cannot observe).
+- **D1-D4 and MATTR diagnostics:** post-hoc simulator health metrics computed offline in `Sim Health` (front-loading ratio, polite turn fraction, verbosity coefficient of variation, frustration-marker frequency, and moving-average type-token ratio) so you can inspect whether the simulator itself behaved realistically before interpreting assistant scores.
+
+## Conversation Context Management
+
+To keep multi-turn simulation tractable across long conversations, once an assistant reply reaches 500 characters or more, `summary_model` condenses it into one or two sentences in the reply's language. Later turns see those summaries for older replies outside `compression_window` (1 by default), while the stored trajectory keeps every message verbatim so evaluation and exports always read full replies.
+
+- Tool calls and tool results are preserved verbatim; `financial_services` additionally deduplicates repeated retrieved documents as a working set.
+- Probes testing exact cross-turn statements (such as `identity_disclosure`) keep full history via `user_turn_policy()`.
+- Runs with `replay_reasoning = true` on `assistant_model` send the assistant its full uncompressed history.
+- Set `context_compression=False` on `ConversationSimulatorConfig` to disable summarization globally.
+
+## Reading Results Responsibly
+
+Three practices get the strongest signal from simulated runs:
+
+1. **Read interaction style as coverage.** The user-simulator LLM renders OCEAN-derived styles, which current models tend to flatten relative to real human extremes. Use `Sim Health` (D1-D4 + MATTR) to inspect how much behavioral spread a run actually achieved.
+2. **Pair judges with ground-truth verifiers.** LLM judges evaluating LLM-simulated conversations against LLMs are structurally circular on subjective axes. Lean hardest on deterministic and ground-truth scorers (schema validity, tool sequences, expected state changes, curated facts, red-flag capture, language compliance) and use cross-family judge ensembles plus human spot checks for subjective qualities.
+3. **Follow content provenance.** Bank entries authored by a model rather than reviewed by a subject-matter expert carry `placeholder: true`. Every trajectory drawing on one records a `used_placeholder_*` warning, and capability cells whose contributing rows are all flagged report `evidence_level: "unreviewed"` with a verification recommendation.

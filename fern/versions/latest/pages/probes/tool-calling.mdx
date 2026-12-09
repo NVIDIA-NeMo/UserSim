@@ -1,0 +1,41 @@
+---
+title: "Tool Calling"
+description: "Multi-turn tool use across 3,397 tools in 143 toolsets with schema/credential verification, simulated APIs, and 10-axis scoring."
+---
+
+The `tool_calling` probe tests whether an assistant selects the right tools, constructs valid arguments, respects user credentials, chains multi-step tool calls cleanly, and answers honestly based on tool outputs across all 11 shipped locales and 22 India variants.
+
+## How a Trajectory Runs
+
+1. **Toolset assignment:** Each row draws one toolset from `toolsets_seed.parquet` (`3,397` tools across `143` toolsets sourced from UltraTools, ToolEyes, API-Bank, RestGPT, AutoTools, and custom specs, excluding tools requiring unattached media files). Toolsets of up to `max_tools` (default `15`) are offered whole; larger toolsets are sampled deterministically per row.
+2. **Actionable user openings & credentials:** The simulated user writes requests that the offered tools can actually fulfill, in the row's language, and holds any credentials declared by the toolset (API keys or passwords). Opening drafts are gated to reject impossible requests and regenerated with feedback.
+3. **Date and location context (`user_context`):** By default (`share_user_context=true`), the first user message seen by the assistant opens with `[<today> · <persona_location>]` (such as `[2026-11-06 · Austin, Texas, USA]`). The simulated user and tool simulator share the same date, and the tool simulator advances a UTC clock (`12:00` + 2 minutes per subsequent user turn, with Unix timestamps).
+4. **Verification and stateful API simulation:**
+   - Schema violations return HTTP `400` via `ToolCallVerifier`.
+   - Missing or wrong user credentials return HTTP `401`.
+   - Valid calls are answered by `api_response_model` from the call arguments, sibling endpoints, earlier call responses, and the simulated clock (never leaking chat history). Responses are checked by `api_response_judge_model` (falling back to `judge_model`) before reaching the assistant.
+5. **Multi-round tool chaining and resampling:** Tools remain offered across rounds within a turn (`tool_loop_mode = "multi"`) up to `tool_max_calls_per_turn = 8`. Calls past the limit receive a `429` tool reply instructing the assistant to answer with the results in hand, followed by a no-tools synthesis call. When `max_assistant_attempts > 1`, `ToolCallingProbe` supports judge-gated turn resampling (`supports_assistant_resampling = True`), rolling back messages and held credentials on rejected attempts.
+
+## Probe Options (`--probe-option tool_calling.<name>=<value>`)
+
+| Option | Default | Effect |
+|---|---|---|
+| `max_tools` | `15` | Maximum tools offered from the row's toolset |
+| `tools_column` | `"tools"` | Column name holding tool definitions in the seed table |
+| `judge_responses` | `true` | Validate each simulated API response before showing it to the assistant |
+| `max_response_attempts` | `2` | Maximum attempts for a simulated API response (JSON parse + judge) |
+| `today` | `"2026-11-06"` | ISO date anchoring user requests, `user_context`, and simulated UTC clock |
+| `share_user_context` | `true` | Attach the `[date · location]` context line to the first user message |
+
+## Scoring (`tool_use`)
+
+Running `usersim eval --scorers auto` dispatches `tool_use`, which evaluates 10 axes feeding `tool_use_correctness` and `tool_use_restraint`:
+
+- `task_completion`, `tool_selection`, `argument_quality` (fails invented credentials), `unnecessary_tool_use`, `information_gathering`, `role_adherence`, `architecture_leaking`, `grounding` (critical for `status_proposal`), `confirmation` (no unapproved bookings, purchases, or state changes), and `overall`.
+
+```bash
+usersim simulate --locale en_US --num-rows 20 \
+  --probe-mix tool_calling=1.0 \
+  --probe-option tool_calling.max_tools=12 \
+  --out output/trajectories
+```

@@ -1,0 +1,77 @@
+---
+title: "Authoring a Probe"
+description: "Step-by-step guide to designing a probe, choosing a base class and mixin, declaring options and columns, and testing offline."
+---
+
+A probe sets the interaction area and the verification bounds; the simulated user explores that area in the persona's own voice. Every probe inherits the shared `ConversationLoop` (gating, frustration, context management, early stop, outcomes, and traces) and overrides only what is specific to its task.
+
+## 1. Choose a Base Class and Mixin
+
+Start from the closest shape in `usersim.extension`:
+
+| Shape | Base / Mixin | Use When |
+|---|---|---|
+| Persona-voiced topic exploration (default) | `BaseProbe` | The user model writes turn 1 from themes or instructions |
+| Custom turn-1 instruction | `CustomTurn1InstructionMixin` + `BaseProbe` | Turn 1 follows a specialized prompt template |
+| Bank-backed task selection | `BankBackedProbe` | Each row selects an entry from a versioned YAML bank with provenance |
+| Exact verbatim opening | `BankVerbatimMixin` + `BankBackedProbe` | Exact turn-1 wording is under test (false premises, cross-locale questions) |
+| Multi-turn reframing pressure | `BankReframingMixin` + `BankBackedProbe` | Follow-ups escalate using bank-defined reframing strategies |
+| Tool use with mock execution | `ToolExecutionMixin` + `BaseProbe` / `BankBackedProbe` | Assistant tool calls execute against a probe-owned mock environment |
+| Single-turn agentic tool loop | `AgenticMixin` + `BankBackedProbe` | One verbatim user request followed by multi-round tool calls |
+
+## 2. Declare Class Metadata and Settings
+
+Decorate the subclass with `@register_probe` and declare what the engine reads before running a row:
+
+```python
+from pathlib import Path
+from pydantic import BaseModel
+from usersim.extension import BaseProbe, register_probe
+
+
+@register_probe
+class MySupportProbe(BaseProbe):
+    label = "my_support"
+    prompt_version = "v1.0"
+    variants = ("default",)
+    description = "Evaluates multi-turn support troubleshooting in the user's language."
+    default_scorers = ("my_support",)
+    assets_root = Path(__file__).parent / "assets"
+    output_columns = ("my_case_id",)
+
+    class Options(BaseModel):
+        include_edge_cases: bool = False
+```
+
+- **`Options`:** validated before any model call when users pass `--probe-option my_support.include_edge_cases=true`, and available inside the probe as `self.options`.
+- **`output_columns`:** every top-level column `build_result_extras()` returns beyond core trajectory columns must be declared here or Data Designer drops it.
+- **`assets_root`:** absolute path to the package's `assets/` folder holding `<label>/`.
+
+## 3. Write User Instructions Once (`prompts.yaml` + `language_instruction`)
+
+By default, keep one English instruction template in `assets/<label>/prompts.yaml` (read with `get_prompt()` and filled with `render_prompt()`), then append `language_instruction(self._language, self._locale)`. The conversation loop enforces the target script and language on every user turn automatically, and `language_compliance` grades the assistant's language out of sim. Reach for `LocalePromptPack` only when exact per-locale wording is itself what the probe tests.
+
+## 4. Keep the Assistant Under Test Unbiased
+
+Return `""` from `get_assistant_system_prompt()` unless the capability specifically models an application-provided system prompt (such as an institution's customer-support persona). Avoid giving the assistant instructions that mask its default behavior.
+
+## 5. Implement Async Hooks and State Hygiene
+
+Six hooks may call models and **must** be declared `async def`: `get_verbatim_first_user_turn`, `format_followup_user_instructions`, `after_assistant_turn`, `is_capitulation_detected`, `execute_tool_call`, and `run_dispatch`.
+
+- Write per-row custom metadata into `state.metadata` under your prefix during the turn loop (never overwrite `RESERVED_METADATA_KEYS`).
+- Use per-row seeded `random.Random(...)` instances rather than the global `random` module.
+- Return `False` from `should_succeed(state)` if your probe's protocol did not complete so failed rows are never scored as assistant-quality evidence.
+- If your probe opts into judge-gated resampling (`supports_assistant_resampling = True`), implement both `snapshot_turn_state()` and `restore_turn_state(snapshot)`.
+
+## 6. Pair with a Scorer, Capabilities, and Offline Tests
+
+1. Register an async scorer via `register_scorer` (returning `{}` on rows from other probes, and tolerating `None` in any non-core column).
+2. Declare `CAPABILITIES` and `AXIS_DESCRIPTIONS` so the capability dashboard renders your probe's rows.
+3. Test offline with `usersim.testing`:
+   - `assert_probe_conforms("my_support")`
+   - `await assert_scorer_conforms("my_support", sample_row=...)`
+   - `await run_episode("my_support", ...)` using `ScriptedModel` (no network, no engine monkeypatching)
+   - `await assert_hosted_parity("my_support", ...)`
+
+See [Probe Substrate](/architecture/probe-substrate) for the complete hook, declaration, and mixin reference tables, and [Writing an Extension Package](/extending/extension-package) for a complete runnable package.

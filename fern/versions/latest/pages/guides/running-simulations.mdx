@@ -1,0 +1,60 @@
+---
+title: "Running Simulations"
+description: "Control locales, panels, stored-row A/B replays, turn limits, probe options, and execution flags."
+---
+
+`usersim simulate` supports three sampling modes depending on whether you want fresh population draws, a fixed locale shape, or an exact controlled A/B comparison over identical users and scenarios.
+
+## Sampling Fresh Personas (`--locale`)
+
+Repeat `--locale` for multi-locale runs. Pre-flight checks verify both persona datasets and probe asset banks before the first model call:
+
+```bash
+usersim simulate \
+  --locale en_US --locale ja_JP --locale de_DE \
+  --num-rows 30 --max-turns 6 \
+  --probe-mix 'general_open_ended=0.4,tool_calling=0.6' \
+  --out output/trajectories
+```
+
+## Fixing Locale Proportions with a Panel (`--panel`)
+
+Build a panel Parquet once to lock locale proportions and per-locale row counts:
+
+```bash
+usersim panel --locale en_US --locale fr_FR --num-personas 50 --out panel.parquet
+usersim simulate --panel panel.parquet --out output/trajectories
+```
+
+Note that `--panel` fixes the run's shape (locales and row counts); personas are still sampled fresh per run.
+
+## Controlled A/B Runs on Identical Users (`--materialize-inputs` / `--inputs`)
+
+To evaluate two models or settings against the **exact same simulated users and scenarios**, materialize the resolved rows once and replay them:
+
+```bash
+# Offline (no model calls): materialize personas, themes, seeds, and probe inputs
+usersim simulate --locale en_US --num-rows 50 \
+  --probe-mix 'tool_calling=0.5,financial_services=0.5' \
+  --materialize-inputs --out rows.jsonl
+
+# Live: run each setup over the exact same rows
+usersim simulate --inputs rows.jsonl --models assistant_a.toml --out output/trajectories
+usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/trajectories
+```
+
+- Each unique setup gets its own run partition and per-probe `setup_fingerprint` (`usersim-inputs-v2`).
+- Every saved trajectory retains the stored row's identifier as `input_id` so two runs merge cleanly via `df_a.merge(df_b, on="input_id")`.
+- Re-running `--inputs` with the same setup automatically skips rows already saved in that run before making any model calls.
+
+## Useful Simulation Flags
+
+| Flag | Purpose |
+|---|---|
+| `--dry-run` | Resolve models, probe mix, assets, and persona status, then exit before any network call |
+| `--probe-option LABEL.SETTING=VALUE` | Pass validated settings to a probe (repeatable; e.g., `financial_services.tier_mix=0.3`) |
+| `--max-turns N` | Maximum user-assistant turns per conversation |
+| `--no-assistant-judge` | Disable the per-turn in-sim assistant quality judge (useful for high-throughput training runs) |
+| `--no-store-reasoning` | Omit `reasoning_content` from saved trajectories and downstream exports |
+| `--backend NAME` | Route execution through a registered `usersim.backends` execution backend (default `local`) |
+| `--assets-dir PATH` | Pin asset resolution strictly to a custom directory for all probes in the run |

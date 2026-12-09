@@ -1,0 +1,89 @@
+---
+title: "External Probe Runtime"
+description: "Host unmodified User Sim probes inside NeMo Gym or your own agent loop using ProbeEpisodeRuntime."
+---
+
+`ProbeEpisodeRuntime` lets an external host (such as NeMo Gym or a custom agent framework) run any registered User Sim probe without reimplementing a single line of the conversation loop. User Sim runs the native `run_dispatch` coroutine in a background task and pauses at every model boundary, yielding an `ActivationRequest` that the host fulfills with an `ActivationResult`.
+
+User-turn gates, frustration escalation, tool execution, turn resampling, early stop, and finalization remain User Sim's.
+
+## Materializing Inputs Offline
+
+Materialize resolved rows once without calling any model, then pass them either to `ProbeEpisodeRuntime` or to `usersim simulate --inputs`:
+
+```python
+from usersim.engine.external import ProbeEpisodeRuntime, materialize_episode_inputs
+
+rows = materialize_episode_inputs(
+    locale="en_US",
+    num_rows=1,
+    probe_mix={"tool_calling": 1.0},
+    random_seed=42,
+)
+```
+
+Or via the CLI:
+
+```bash
+usersim simulate --locale en_US --num-rows 1 \
+  --probe-mix tool_calling=1 --random-seed 42 \
+  --materialize-inputs --out episode-inputs.jsonl
+```
+
+Store the materialized rows as your dataset artifact and replay from them; each row carries the persona, probe inputs, behavioral settings, provenance, and `usersim_config` snapshot.
+
+## Declaring Host Models (`HostRoleModel`)
+
+Because trajectory IDs and `identity_disclosure` depend on resolved model identities, declare the real model behind each role:
+
+```python
+from usersim.engine.external import HostRoleModel
+
+runtime_models = {
+    "user_model": HostRoleModel(model_name="my-provider/user-model", max_tokens=2048),
+    "assistant_model": HostRoleModel(model_name="my-provider/model-under-test", max_tokens=4096),
+    "judge_model": HostRoleModel(model_name="my-provider/judge-model"),
+    "summary_model": HostRoleModel(model_name="my-provider/summary-model"),
+}
+
+# Probes that call internal support models (such as tool_calling's api_response_model)
+# accept any async facade exposing acompletion().
+runtime_models["api_response_model"] = my_tool_response_model
+
+runtime = ProbeEpisodeRuntime.from_resolved_row(rows[0], models=runtime_models)
+```
+
+Need facades built directly from a `models.toml` file outside Data Designer's pipeline? Use `model_facades(Path("my_models.toml"))` and `replays_assistant_reasoning(...)` from `usersim.engine.external`.
+
+## Stepping the Episode (`advance` -> `finalize`)
+
+```python
+from usersim.engine.external import ActivationRequest
+
+event = await runtime.advance()
+while isinstance(event, ActivationRequest):
+    reply = await call_your_model(event.role, event.messages, event.tools, event.parameters)
+    event = await runtime.advance(
+        {
+            "activation_id": event.activation_id,
+            "response": {
+                "role": "assistant",
+                "content": reply.content,
+                "reasoning_content": reply.reasoning,
+                "tool_calls": reply.tool_calls,
+            },
+            "usage": {"input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens},
+            "finish_reason": reply.finish_reason,
+        }
+    )
+
+row = await runtime.finalize()
+```
+
+### Contract Guarantees
+
+- **Exact inputs:** `event.messages`, `event.tools`, and `event.parameters` (including dense-script `max_tokens` scaling and `replay_assistant_reasoning` when enabled) match what standalone `usersim simulate` sends.
+- **Tool execution stays inside User Sim:** The host returns the assistant's `tool_calls` before executing them; User Sim executes each call inside its own probe loop and exposes recorded payloads via `runtime.tool_result(tool_call_id)` and `runtime.executed_tool_calls()`.
+- **Normalized `finish_reason` and `usage`:** Both are optional on `ActivationResult`; Anthropic stop reasons (`end_turn`, `max_tokens`, `tool_use`) are normalized to OpenAI vocabulary (`stop`, `length`, `tool_calls`).
+- **Strict host contract:** Returning tool calls when `event.tools_enabled` is `False` raises `EpisodeContractError` to the host rather than attributing a host bug to the model under test.
+- **Verified parity:** `usersim.testing.assert_hosted_parity` executes any probe both standalone and through `ProbeEpisodeRuntime` and verifies identical behavior.

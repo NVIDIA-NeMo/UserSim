@@ -1,0 +1,48 @@
+---
+title: "Asset Generation"
+description: "Generate, validate offline, and judge-score domain asset banks with gen-assets, validate-assets, and evaluate-assets."
+---
+
+Shipped probe banks come bundled inside the `usersim` wheel and require no generation step. When you want to author a bank for a new locale or domain (such as `financial_services`), User Sim provides a three-stage asset pipeline.
+
+<Note>
+`usersim gen-assets` and `usersim evaluate-assets` make **live, billable model calls**. `usersim validate-assets` and `--dry-run` are **free and offline**.
+</Note>
+
+## Three-Stage Workflow
+
+### 1. Generate a Bank (`usersim gen-assets`)
+
+Each asset domain ships region specs (`<locale>.yaml`) as package data. Always preview the generation plan first with `--dry-run`:
+
+```bash
+# Free / offline plan preview
+usersim gen-assets --domain financial_services --locale en_US --dry-run
+
+# Live / billable generation (writes into the domain's bank folder or --out)
+usersim gen-assets --domain financial_services --locale en_US --out output/my_finance_bank
+```
+
+### 2. Validate Offline (`usersim validate-assets`)
+
+Checks schema validity, numeric faithfulness in the locale's digit-grouping format, plain-text formatting (no stray LaTeX math), script compliance, cross-institution scope integrity, and near-duplicate detection with zero model calls:
+
+```bash
+usersim validate-assets --domain financial_services --locale en_US --dir output/my_finance_bank
+```
+
+### 3. Judge-Score Quality (`usersim evaluate-assets`)
+
+Scores generated corpora with `asset_judge_model` (temperature `0.0`, distinct family from `doc_gen_model`) and writes a scorecard alongside the bank (excluded from Python wheels by `[tool.setuptools.exclude-package-data]`):
+
+```bash
+usersim evaluate-assets --domain financial_services --locale en_US --dir output/my_finance_bank
+```
+
+## Provenance and Review Flags
+
+Generated entries carry `placeholder: true` by default so trajectories record `used_placeholder_*` warnings until a subject-matter expert or native speaker reviews them. Once verified, set `placeholder: false` and record reviewer attribution in the bank YAML.
+
+## Adding a Custom Asset Domain
+
+External packages can register new domains for `gen-assets`, `validate-assets`, and `evaluate-assets` through the `usersim.asset_domains` entry-point group without modifying User Sim. See [Extension Architecture](/extending/overview).

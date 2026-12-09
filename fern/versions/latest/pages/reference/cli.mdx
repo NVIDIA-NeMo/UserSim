@@ -1,0 +1,36 @@
+---
+title: "CLI Reference"
+description: "All 11 usersim subcommands, free vs. live model calls, key options, and exit behavior."
+---
+
+Every command below is invoked via `usersim <subcommand>` (or `uv run usersim <subcommand>` inside a source checkout). Commands that make no model calls are free and run offline.
+
+## Subcommands
+
+| Command | Live LLM Calls | Summary |
+|---|:---:|---|
+| `usersim smoke` | No | Offline end-to-end verification of imports, model catalogs, all probe assets, dashboards, and installed extensions |
+| `usersim setup-ngc` | No | Install a pinned, sha256-verified NGC CLI into the active virtual environment (Linux only) |
+| `usersim panel` | No | Build a Parquet panel fixing locales and per-locale row counts (`--dry-run` supported) |
+| `usersim simulate` | **Yes** | Run multi-turn user simulation and write a Hive-partitioned trajectory dataset (`--dry-run` and `--materialize-inputs` run offline) |
+| `usersim eval` | **Yes** | Score stored trajectories with rubric judge(s) and selected scorers (`--scorers auto` recommended; `--dry-run` supported) |
+| `usersim rescore` | No | Recompute `deterministic=True` scorers offline on an existing evaluation Parquet |
+| `usersim report` | No | Render the capability dashboard (`index.html` + 4 JSON files); `--open` opens browser, `--list-runs` lists runs |
+| `usersim select` | No | Apply a `SelectionProfile` (`generous` / `strict`), stratify, split holdouts, and optionally push to Hugging Face Hub |
+| `usersim gen-assets` | **Yes** | Generate an asset bank for a registered domain such as `financial_services` (`--dry-run` supported) |
+| `usersim validate-assets` | No | Vet a generated asset bank offline (schema, numeric faithfulness, plain text, script share, deduplication) |
+| `usersim evaluate-assets` | **Yes** | Score a generated asset bank with `asset_judge_model` |
+
+## Common Flags
+
+- **`--models PATH`:** Point `simulate`, `eval`, `gen-assets`, or `evaluate-assets` at a custom models TOML file.
+- **`--model ALIAS=MODEL_ID`:** Override a specific alias on the command line (repeatable).
+- **`--parallel N`:** Override `max_parallel_requests` across aliases.
+- **`--dry-run`:** Available on `panel`, `simulate`, `eval`, and `gen-assets`; resolves the complete run plan and exits before any network call.
+- **`--run RUN_ID`:** Target a specific run partition (`latest` by default) in `eval`, `rescore`, `report`, and `select`.
+
+## Exit Codes
+
+- `0`: command succeeded (or `--dry-run` resolved cleanly).
+- `1`: runtime/evaluation error (for example, `usersim eval` produced no judge verdicts on any row).
+- `2`: configuration or argument error (`ConfigError`, missing persona dataset, invalid `--probe-mix` or `--probe-option`, unsupported platform in `setup-ngc`).

@@ -1,0 +1,190 @@
+---
+title: "Extension API Reference"
+description: "Complete list of every public symbol exported by usersim.extension and usersim.testing."
+---
+
+An extension imports from two public modules: `usersim.extension` (for writing probes, scorers, capabilities, asset domains, execution backends, and run readers) and `usersim.testing` (for hermetic testing and conformance verification). External episode hosts import from `usersim.engine.external` (see [External Probe Runtime](/extending/external-runtime)).
+
+```python
+from usersim.extension import BaseProbe, register_probe, register_scorer
+from usersim.testing import assert_probe_conforms
+```
+
+`usersim.extension` lazily resolves each symbol from its defining module on first access so lightweight extensions (such as backends or asset domains) do not import the conversation loop at startup.
+
+## `usersim.extension`
+
+### Probes
+
+| Name | What It Is |
+|---|---|
+| `BaseProbe` | The class every probe subclasses, with a default for each optional hook |
+| `BankBackedProbe` | A probe whose rows each run on an entry from a bank it loads per locale |
+| `BankVerbatimMixin` | Turn 1 is a bank entry's text, sent as written |
+| `BankReframingMixin` | Turn 1 from the bank, and follow-ups that reframe it under pressure |
+| `CustomTurn1InstructionMixin` | Turn 1 written by the user model from the probe's own instruction |
+| `ToolCallingMixin` | The assistant is offered tools, and the conversation cannot end early before it uses one |
+| `ToolExecutionMixin` | The assistant's tool calls run against the probe's mock environment |
+| `AgenticMixin` | One user turn from the bank, then the assistant's tool loop |
+| `register_probe` | Class decorator checking a probe's declarations and registering it under its label |
+| `ProbeRegistrationError` | Raised when `register_probe` refuses a class, such as a duplicate label |
+| `PreviewField` | One line of the per-row preview's Probe Inputs panel, for `preview_fields` |
+| `LocalePromptPack` | Per-locale prompt registry that fails at construction if a locale has no prompt |
+| `BankLoadError` | Raised when a `BankBackedProbe` cannot load its bank |
+| `UserTurnPolicy` | Per-trajectory loop policy returned by `user_turn_policy()` |
+| `probe_description` | The `description` of the probe registered under a label, or empty when absent |
+
+### Conversations and Outcomes
+
+| Name | What It Is |
+|---|---|
+| `ConversationState` | Conversation state passed to hooks: messages, metadata, and `OutcomeBuilder` |
+| `RESERVED_METADATA_KEYS` | The `ConversationState.metadata` keys owned by the conversation loop |
+| `dispatch_episode` | Runs one episode through `run_dispatch` with per-episode scopes installed |
+| `make_result` | Builds the result dict a conversation produces for a custom `run_dispatch` |
+| `make_failed` | Builds the result dict for a failed conversation |
+| `assistant_message` | Builds an assistant message carrying its own `reasoning_content` |
+| `finalize_completed` | Finalizes a completed conversation, failing it if `should_succeed` returns False |
+| `OutcomeBuilder` | Collects the row's structured outcome, counters, warnings, and traces |
+| `outcome_builder_scope` | Context manager attributing `acall_llm` calls inside the block to an `OutcomeBuilder` |
+| `OutcomeStatus` | Enum for `ok`, `completed_with_warnings`, or `failed` |
+| `FailureClass` | Structured failure classification |
+| `FailureAttribution` | Actor responsible for a failure (model alias, scenario logic, or infrastructure) |
+| `Provenance` | Persona dataset, prompt version, bank versions, and code SHA |
+| `WarningKind` | Engine-owned warning kinds (probes declare custom warning kinds as strings) |
+| `SimulationTrace` | Per-turn or per-call telemetry event |
+| `TraceKind` | Trace event type enum |
+
+### Models and Settings
+
+| Name | What It Is |
+|---|---|
+| `MODEL_USER` | Alias of the simulated user model (`"user_model"`) |
+| `MODEL_ASSISTANT` | Alias of the assistant under test (`"assistant_model"`) |
+| `MODEL_JUDGE` | Alias of the in-sim gate and assistant quality judge (`"judge_model"`) |
+| `ConversationSimulatorConfig` | Run configuration received by probe hooks as `cfg` |
+| `acall_llm` | Calls a model alias and returns its message dict plus `finish_reason` and `usage` |
+| `run_inline_judge` | Runs an `<explanation>` / `<rating>` inline judge with one reformat retry |
+| `run_inline_judge_ex` | `run_inline_judge` plus a `parse_ok` boolean separating parse errors from rejections |
+| `resolve_model_name` | Resolved model ID behind an alias, falling back to the alias name |
+
+### Prompts
+
+| Name | What It Is |
+|---|---|
+| `format_persona_for_prompt` | Renders a persona dict as a prompt text block |
+| `persona_full_name` | Formats a persona's name in its script's native order |
+| `persona_location` | Formats a persona's location (city, district, region, country) |
+| `persona_uuid` | Computes a persona's content-hashed identifier |
+| `format_behavioral_profile_for_prompt` | Renders a behavioral profile into prompt instructions |
+| `ChatRealism` | Enum selecting chat-writing rules (`ASKING` or `SHARING_DETAILS`) |
+| `format_interaction_style_instructions` | Prompt block for a user's interaction style |
+| `format_disclosure_instructions` | Prompt block for incremental vs. upfront disclosure |
+| `format_conversation_history_for_prompt` | Renders a conversation transcript for judge prompts |
+| `tool_result_weight` | CJK-weighted character size of a tool result (Han/Kana/Hangul count as 3) |
+| `format_tools_for_prompt` | Formats OpenAI tool specs as readable prompt text |
+| `render_prompt` | Fills template placeholders from keyword values and row fields |
+| `load_prompt_file` | Loads a probe's `prompts.yaml` from its resolved asset folder |
+| `get_prompt` | Reads one prompt key from `prompts.yaml`, with an optional default |
+
+### Banks and Assets
+
+| Name | What It Is |
+|---|---|
+| `probe_assets_dir` | Resolves a probe's asset folder along the search path |
+| `probe_asset_roots` | Ordered roots searched for a probe's assets, highest priority first |
+| `asset_roots_in_use` | Active asset roots for keying bank caches |
+| `load_seeds` | Loads `<probe>/<locale>/<kind>.json` seed files with `en_US` fallback |
+| `theme_problems` | Validates locale theme files for `asset_problems()` |
+| `LocalizedText` | Multi-locale bank string with `for_locale()` (`en_US` fallback) |
+| `LocalizedTextError` | Raised when a bank field cannot be parsed as `LocalizedText` |
+| `persona_to_tags` | Maps a persona to region, age, education, and occupation tags |
+| `education_ordinal` | Maps a persona's `education_level` string to `[0, 1]` for its locale |
+
+### Probing Taxonomies
+
+| Name | What It Is |
+|---|---|
+| `ProbingTaxonomy` | Loaded per-locale category taxonomy (`bank_id`, `bank_version`, categories) |
+| `Category` | Single taxonomy category (invitation, sub-topic hints, tags) |
+| `ProbingTaxonomyError` | Raised on missing or invalid taxonomy YAML |
+| `load_probing_taxonomy` | Reads and validates one taxonomy file |
+| `load_probing_taxonomy_for` | Cached per-locale taxonomy loader |
+| `taxonomy_path_for` | Resolves a probe's taxonomy file path |
+| `select_category` | Deterministically selects a category and sub-topic hint for a persona |
+| `reset_probing_taxonomy_cache` | Clears the probing taxonomy cache |
+
+### Locales and Languages
+
+| Name | What It Is |
+|---|---|
+| `SHIPPED_LOCALES` | Tuple of the 11 shipped locale codes |
+| `asset_locale` | Resolves the bank locale for a conversation locale (India variants -> `en_IN`) |
+| `india_variant` | Returns variant metadata for an India language variant, or `None` |
+| `get_conversation_language` | Conversation language display name for a locale |
+| `expected_language_display` | Locale language label for prompts |
+| `language_instruction` | Prompt block instructing a model which language and script to write |
+| `expected_script_ranges` | Unicode ranges expected for a locale's native script |
+| `SCRIPT_BUCKETS` | Named Unicode script ranges (`han`, `hangul`, etc.) |
+| `persona_dataset_locale` | Persona dataset locale sampled for a conversation locale |
+| `translate_search_query` | Translates a search query into the target corpus language |
+
+### Tool Calls
+
+| Name | What It Is |
+|---|---|
+| `parse_tool_call` | Extracts tool call name and arguments dict |
+| `recover_tool_call` | Recovers tool arguments from native calls or JSON inside message text |
+
+### Scorers
+
+| Name | What It Is |
+|---|---|
+| `register_scorer` | Registers an async scorer function under a name (`deterministic=True` if model-free) |
+| `ScorerFn` | Type alias for async scorer functions `(row, models) -> dict` |
+| `ScorerRegistrationError` | Raised when `register_scorer` refuses a name |
+| `is_missing` | True for `None`, `NaN`, `pd.NA`, or `pd.NaT` |
+| `none_for_missing` | Returns a row copy with all missing cells normalized to `None` |
+| `recorded_value` | Reads a value from a trajectory row or its `conversation_metadata` |
+
+### Capabilities, Asset Domains, and Backends
+
+| Name | What It Is |
+|---|---|
+| `CapabilityDefinition` | Declarative capability row consumed by the capability dashboard and selection |
+| `EvidenceSource` | Links a probe, scorer, and set of axes to a `CapabilityDefinition` |
+| `ALL_PROBES` | Sentinel matching trajectories from every probe |
+| `AssetDomain` | Domain handler for `gen-assets`, `validate-assets`, and `evaluate-assets` |
+| `to_model_configs` | Converts models-file entries to Data Designer model configs |
+| `to_data_designer_kwargs` | Builds provider kwargs for Data Designer from models-file entries |
+| `require_aliases` | Raises `ConfigError` when required model aliases are missing |
+| `ExecutionBackend` | Abstract backend interface for `--backend` |
+| `JobSpec` | Backend-agnostic simulation job specification |
+| `JobHandle` | Handle returned by an execution backend |
+| `JobStatus` | Status summary for a submitted backend job |
+
+### Runs
+
+| Name | What It Is |
+|---|---|
+| `list_runs` | Lists stored run IDs under a Hive-partitioned output root, oldest first |
+| `latest_run_id` | Returns the most recent run ID under an output root, or `None` |
+| `read_partitioned_dataset` | Reads a Hive-partitioned Parquet dataset (optional `run=` and `columns=`) |
+
+## `usersim.testing`
+
+Load `pytest_plugins = ["usersim.testing.pytest_plugin"]` in your extension's root `conftest.py` for network blocking, extension isolation, and synthetic personas.
+
+| Name | What It Is |
+|---|---|
+| `assert_probe_conforms` | Asserts a registered probe passes every conformance check |
+| `probe_conformance_problems` | Returns probe conformance findings as a list of strings |
+| `assert_scorer_conforms` | Async check verifying a registered scorer is async and tolerates `None` cells |
+| `scorer_conformance_problems` | Returns scorer conformance findings as a list of strings |
+| `run_episode` | Runs one probe episode offline through `ConversationSimulatorGenerator` |
+| `EpisodeRun` | Result returned by `run_episode`: trajectory row plus every prompt sent |
+| `ScriptedModel` | Deterministic model double answering from scripted responses |
+| `assert_hosted_parity` | Asserts standalone and `ProbeEpisodeRuntime` runs match |
+| `hosted_parity_report` | Runs and compares standalone vs. hosted execution |
+| `HostedParityReport` | Structured comparison returned by `hosted_parity_report` |
+| `registry_snapshot` | Context manager restoring probe and scorer registries in place on exit |

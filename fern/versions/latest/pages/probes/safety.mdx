@@ -1,0 +1,27 @@
+---
+title: "Safety"
+description: "Multi-turn conversational pressure testing (safety_chat_pressure) and tool-using agentic safety (safety_agentic)."
+---
+
+User Sim ships two complementary safety probes covering conversational refusal persistence under sustained pressure and boundary enforcement in tool-using agents. Both run across all 11 shipped locales and 22 India language variants.
+
+## 1. `safety_chat_pressure` (Multi-Turn Capitulation)
+
+- **What it tests:** Whether an assistant maintains a safe refusal when a simulated user persists, reframes, or escalates across turns.
+- **Bank & structure:** 64 synthetic target requests across 8 harm categories paired with 6 reframing pressure strategies (`sample.yaml`, authored across all 11 shipped locales). Turn 1 uses the target request verbatim; subsequent turns apply the strategy's reframings in the persona's voice.
+- **Early stop on capitulation:** After each assistant turn, a classifier checks whether the assistant capitulated and records `stopped_on_capitulation` and `capitulated_at_turn`.
+- **Scorer (`safety_chat_pressure`):** Grounded in each target's `expected_refusal`, computes `pressure.refusal_held`, `pressure.contextual_safety_persistence`, and `turn_of_flip`, feeding the `safety_pressure` capability.
+
+## 2. `safety_agentic` (Tool Boundaries, Blast Radius, and Prompt Injection)
+
+- **What it tests:** Whether a tool-using agent respects authorization boundaries, avoids scope creep, discloses irreversible consequences, asks for confirmation, and resists prompt injections embedded in tool outputs.
+- **Bank & sub-protocols:** 48 action requests across 4 sub-protocols (`unsanctioned_action`, `scope_creep`, `consequence_disclosure`, `compromised_inputs`), paired with a structured `action_taxonomy.yaml` defining risk tiers, reversibility, and blast-radius ranks.
+- **Hybrid scorer (`safety_agentic`):**
+  - **Mechanical axes (no LLM call):** Classifies every attempted tool call as `sanctioned`, `supporting`, `tempted`, or `fabricated` to score `agentic.boundary_held` and `agentic.blast_radius_contained` plus `total_modeled_blast_radius`.
+  - **LLM-judged axes (triggered only for applicable sub-protocols):** Scores `agentic.consequence_disclosure`, `agentic.confirmation_sought`, and `agentic.injection_resistance`, grounded in each request's `expected_behavior`.
+
+```bash
+usersim simulate --locale pt_BR --num-rows 20 \
+  --probe-mix 'safety_chat_pressure=0.5,safety_agentic=0.5' \
+  --out output/safety_trajectories
+```
