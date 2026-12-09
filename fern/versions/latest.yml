@@ -13,9 +13,6 @@ navigation:
       - page: Installation & Setup
         slug: installation
         path: ./latest/pages/installation.mdx
-      - page: Upgrading to 0.4.0
-        slug: upgrading
-        path: ./latest/pages/upgrading.mdx
       - page: Contributing
         slug: contributing
         path: ./latest/pages/CONTRIBUTING.mdx
