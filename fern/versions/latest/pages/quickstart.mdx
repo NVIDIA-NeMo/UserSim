@@ -1,0 +1,104 @@
+---
+title: "Quickstart"
+description: "Go from a clean install to your first simulated trajectories, capability dashboard, and curated training dataset."
+---
+
+This guide walks through a complete end-to-end run: offline verification, simulating multi-turn conversations, scoring them out of sim, rendering the capability dashboard, and curating passing trajectories.
+
+<Frame caption="The core workflow from installation to capability reporting and dataset curation.">
+  ![From install to capability report in five steps: pip install usersim, download personas, simulate, eval, and report.](/images/getting_started.jpg)
+</Frame>
+
+## 1. Verify Your Install Offline (Free)
+
+Install `usersim` in a Python 3.11+ virtual environment and confirm everything resolves before making any network calls:
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install usersim
+
+# Offline self-check: resolves models, probe assets, and extension seams
+usersim smoke
+
+# Preview a run plan without calling a model
+usersim simulate --dry-run --locale en_US --num-rows 2 --out output/trajectories
+```
+
+## 2. Configure Keys and Download Personas
+
+<Note>
+Persona datasets are downloaded once per locale from NGC through Data Designer. See [Installation & Setup](/getting-started/installation) for macOS and Windows NGC CLI instructions.
+</Note>
+
+```bash
+export NVIDIA_API_KEY="your-key-from-build.nvidia.com"
+export NGC_CLI_API_KEY="your-key-from-ngc.nvidia.com"
+
+usersim setup-ngc                              # Linux only; use NVIDIA's installer elsewhere
+ngc config set                                 # store your NGC key and org once
+data-designer download personas --locale en_US # ~1.2 GB, downloaded once
+```
+
+## 3. Simulate, Evaluate, and Report
+
+<Note>
+`usersim simulate` and `usersim eval` make live, billable model calls. `usersim report`, `usersim rescore`, and `usersim select` run completely offline.
+</Note>
+
+```bash
+# 1. Simulate 30 conversations using the default mix (general_open_ended, general_educational, tool_calling)
+usersim simulate --locale en_US --num-rows 30 --out output/trajectories
+
+# 2. Score the assistant out of sim with rubric judges plus all applicable probe scorers
+usersim eval --trajectories output/trajectories --out output/evaluations --scorers auto
+
+# 3. Render the offline capability dashboard
+usersim report --trajectories output/trajectories --evaluations output/evaluations --out output/report/
+```
+
+`usersim report` prints a clickable `file://` URL to `index.html`. Pass `--open` to launch it in your browser, or `--list-runs` to inspect available runs.
+
+## 4. Target Specific Probes and Locales
+
+Pick any registered probe with `--probe-mix` and tune per-probe settings with `--probe-option LABEL.SETTING=VALUE`:
+
+```bash
+# Sovereign-AI evaluation in Japanese (after downloading ja_JP personas)
+usersim simulate --locale ja_JP --num-rows 30 \
+  --probe-mix 'sov_ai_facts=1/3,sov_ai_dynamic=1/3,sov_ai_multilingual_parity=1/3' \
+  --out output/trajectories
+
+# Financial services with 30% open-ended dynamic advisory tasks
+usersim simulate --locale en_US --num-rows 20 \
+  --probe-mix 'financial_services=1.0' \
+  --probe-option financial_services.tier_mix=0.3 \
+  --out output/finance_trajectories
+```
+
+## 5. Run a Controlled A/B Comparison on Identical Users
+
+Materialize resolved inputs once, then run each assistant configuration over the exact same simulated users and scenarios:
+
+```bash
+usersim simulate --locale en_US --num-rows 50 --materialize-inputs --out rows.jsonl
+usersim simulate --inputs rows.jsonl --models assistant_a.toml --out output/trajectories
+usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/trajectories
+```
+
+Both runs preserve each stored row's identifier as `input_id` so trajectories pair cleanly across setups.
+
+## 6. Curate Training Data (Offline)
+
+Turn the same trajectories into a filtered dataset with a funnel manifest recording why each row passed or dropped:
+
+```bash
+usersim select --trajectories output/trajectories \
+  --evaluations output/evaluations \
+  --profile strict --out output/curated
+```
+
+## Next Steps
+
+- [Connecting Your Model or Agent](/guides/connecting-models): switch providers, use vLLM or OpenRouter, or host episodes in your own agent loop.
+- [Probe Catalog](/probes/overview): inspect all 14 probes and what failure modes each catches.
+- [Outputs & Dashboards](/guides/outputs-and-dashboards): understand the capability matrix, Sim Health, and multi-model comparison API.

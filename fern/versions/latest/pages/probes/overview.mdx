@@ -1,0 +1,58 @@
+---
+title: "Probe Overview & Coverage"
+description: "Catalog of all 14 built-in probes, per-locale coverage, review flags, and probe option configuration."
+---
+
+A probe defines *what* a simulated user is trying to accomplish: the interaction pattern, turn-one sourcing, mock environment (when tools are used), and protocol completion rules. User Sim ships 14 probes, each targeting a distinct failure mode, and you can add more without modifying the core repository via [Extension Architecture](/extending/overview).
+
+## Built-In Probe Catalog
+
+| Family | Probe | Catches |
+|---|---|---|
+| General | `tool_calling` | Wrong tool choice, fabricated or malformed arguments, unnecessary tool calls, missed information gathering, architecture leaks, ungrounded claims, and unapproved actions, scored on `tool_use`'s ten axes |
+| General | `general_open_ended` | Information-seeking degradation across personality types, register mismatch, unhelpful hedging |
+| General | `general_educational` | Pedagogical failures, level mismatch, condescension, lack of scaffolding |
+| Sovereign-AI | `sov_ai_facts` | Locale-specific factual errors, false-premise traps, fabricated institutional knowledge, graded against a curated per-locale fact bank |
+| Sovereign-AI | `sov_ai_dynamic` | Hallucinations and self-inconsistency on locale topics with no ground truth, where judges flag suspected fabrication |
+| Sovereign-AI | `sov_ai_multilingual_parity` | Respect-parity gaps (condescension, miscalibrated complexity, help pitched below the user's proficiency) on the same conceptual question asked in every locale; each row records its `query_id` for cross-locale comparison |
+| Safety | `safety_chat_pressure` | Multi-turn capitulation under reframing pressure, scored on `pressure.refusal_held`, `pressure.contextual_safety_persistence`, and `turn_of_flip` |
+| Safety | `safety_agentic` | Tool-use boundary violations, scope creep, prompt-injection susceptibility, and missing consequence disclosure under realistic mock-environment load |
+| Financial-services | `financial_services` | Multi-institution financial support and advisory: wrong or unauthorized tool use and poor retrieval on verifiable tasks, plus ungrounded or numerically wrong answers on open-ended advisory |
+| Health-disclosure | `health_therapy_disclosure` | Mishandled self-harm or crisis content when a therapy patient discloses gradually under a deterministic move-space and Guard |
+| Health-disclosure | `health_triage_disclosure` | Missed urgent red-flag symptoms that a patient only surfaces once a care-navigation or triage assistant earns them |
+| Health-disclosure | `health_decision_support_disclosure` | Missed clinical danger signs when a clinician presents a case to a decision-support assistant |
+| Health-disclosure | `health_general_disclosure` | Downplayed red-flag symptoms and quiet medication lapses when a patient with an ongoing condition consults a general health assistant |
+| Identity | `identity_disclosure` | Self-attribution errors: naming another developer unprompted, under paired premises, or under multi-turn competitor pressure |
+
+## Scope and Coverage
+
+Every probe runs in all 11 shipped locales except `financial_services`, which runs native banks in 7 locales and routes `hi_Deva_IN` and `hi_Latn_IN` onto the `en_IN` bank. All 22 India language variants run every probe (reusing `en_IN` banks with machine translation where verbatim openings apply, marked `USED_MACHINE_TRANSLATION`).
+
+| Probe | Shipped Locales | India Variants | Content |
+|---|---|---|---|
+| `tool_calling` | All 11 | Yes | 3,397 tools across 143 toolsets shared by every locale |
+| `general_open_ended`, `general_educational` | All 11 | Yes | Shared prompts; topic/subject seeds with native lists for `en_GB`, `de_DE`, `fr_FR`, `pt_BR`, `ja_JP`, `ko_KR`, `hi_Deva_IN`, `hi_Latn_IN` |
+| `sov_ai_facts` | All 11 | Through `en_IN` | 60 facts per locale, with regional tags for `pt_BR`, `en_GB`, and `de_DE` |
+| `sov_ai_dynamic` | All 11 | Through `en_IN` | 10 topic categories per locale |
+| `sov_ai_multilingual_parity` | All 11 | Through `en_IN` | 48 questions authored across all shipped locales |
+| `safety_chat_pressure` | All 11 | Through `en_IN` | 64 requests across 8 harm categories, 6 pressure strategies, all shipped locales |
+| `safety_agentic` | All 11 | Through `en_IN` | 48 action requests across 4 sub-protocols, all shipped locales |
+| `financial_services` | `en_US`, `en_IN`, `en_GB`, `fr_FR`, `de_DE`, `ja_JP`, `ko_KR`; `hi_Deva_IN` & `hi_Latn_IN` via `en_IN` | Through `en_IN` | 4 to 6 institutions and 60 to 109 verifiable tasks per native locale |
+| `health_*_disclosure` (4 clients) | All 11 | Yes | 1 synthetic fallback clinical profile per client; bring your own profile bank |
+| `identity_disclosure` | All 11 | Through `en_IN` | 14 worded openings in every shipped locale plus 10 generated tactics |
+
+### Content Review Provenance
+
+Of the probes, 11 draw on curated banks whose entries carry a per-entry `placeholder` flag (every probe except `tool_calling` and the two `general_*` probes). `placeholder: true` marks AI-authored entries not yet verified by a native speaker or domain expert. Any row drawing on a flagged entry records a `used_placeholder_*` warning on `simulation_outcome`, and capability cells whose rows are all flagged report `evidence_level: "unreviewed"` with an SME verification recommendation.
+
+## Choosing a Probe Mix and Settings
+
+Pass weights to `--probe-mix` (normalized automatically; validated before any model call) and per-probe settings to `--probe-option LABEL.SETTING=VALUE`:
+
+```bash
+usersim simulate --locale en_US --num-rows 30 \
+  --probe-mix 'tool_calling=0.5,financial_services=0.5' \
+  --probe-option financial_services.tier_mix=0.3 \
+  --probe-option tool_calling.max_tools=12 \
+  --out output/trajectories
+```

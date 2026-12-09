@@ -1,0 +1,87 @@
+---
+title: "Installation & Setup"
+description: "Install NeMo User Sim on Python 3.11+, configure inference credentials, and download Nemotron-Personas datasets."
+---
+
+NeMo User Sim requires **Python 3.11 to 3.14** and installs cleanly via `pip` or `uv`. (If your environment is pinned to Python 3.10, install the `0.3.x` release line: `pip install "usersim>=0.3.0,<0.4.0"`.)
+
+## Install the Package
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install usersim
+```
+
+With [uv](https://docs.astral.sh/uv/) (0.13.4 or newer):
+
+```bash
+uv add usersim
+```
+
+For developing on User Sim itself or running the Jupyter walkthrough notebooks, clone the repository and sync the development group:
+
+```bash
+git clone https://github.com/NVIDIA-NeMo/UserSim.git
+cd UserSim
+uv sync
+uv run usersim smoke
+```
+
+## Verify Offline
+
+Confirm your installation before configuring keys or downloading persona datasets:
+
+```bash
+usersim smoke
+usersim simulate --dry-run --locale en_US --num-rows 2 --out output/trajectories
+```
+
+`usersim smoke` validates imports, all shipped model catalogs, every probe's bundled assets, dashboard rendering, and installed extensions without making a single network call.
+
+## Inference Credentials
+
+Inference defaults to [build.nvidia.com](https://build.nvidia.com) through Data Designer's built-in `nvidia` provider. Export the key for the provider you use (or store it in a local `.env` file, which `usersim` loads automatically via `python-dotenv`):
+
+| Provider | Environment Variable | Bundled Config |
+|---|---|---|
+| NVIDIA Build (`nvidia`, default) | `NVIDIA_API_KEY` | `src/usersim/cli/models_default.toml` |
+| OpenAI (`openai`) | `OPENAI_API_KEY` | `src/usersim/cli/models_openai.toml` |
+| OpenRouter (`openrouter`) | `OPENROUTER_API_KEY` | `src/usersim/cli/models_openrouter.toml` |
+
+To use a custom OpenAI-compatible endpoint (such as vLLM or NIM), point `--models` at your own TOML file. See [Connecting Your Model or Agent](/guides/connecting-models) and [Models Configuration](/reference/models).
+
+## Download Persona Datasets (NGC)
+
+Persona datasets are not bundled in the Python wheel because each locale ranges from several hundred megabytes to several gigabytes. You download each locale once from the [NGC catalog](https://catalog.ngc.nvidia.com/resources?query=nemotron-personas) using Data Designer, which stores Parquet files under `~/.data-designer/managed-assets/datasets/`.
+
+1. Create a free NGC account and generate an API key at [org.ngc.nvidia.com/account/api-keys](https://org.ngc.nvidia.com/account/api-keys).
+2. Install the NGC CLI:
+   - **Linux:** run `usersim setup-ngc` to install a pinned, sha256-verified copy inside your active virtual environment (no administrator privileges needed).
+   - **macOS and Windows:** install the CLI with [NVIDIA's official NGC CLI installer](https://org.ngc.nvidia.com/setup/installers/cli).
+3. Configure the CLI once per machine with `ngc config set` (Data Designer reads `~/.ngc/config`), then download the locales you plan to simulate:
+
+```bash
+export NGC_CLI_API_KEY="your-key-from-ngc.nvidia.com"
+usersim setup-ngc                                # Linux; elsewhere use NVIDIA's installer
+ngc config set                                   # enter your key and select your org
+data-designer download personas --list           # view available locales and sizes
+data-designer download personas --locale en_US   # repeat --locale for additional locales
+```
+
+Available managed persona datasets cover all 11 shipped locales: `en_US`, `en_IN`, `en_SG`, `en_GB`, `hi_Deva_IN`, `hi_Latn_IN`, `pt_BR`, `fr_FR`, `de_DE`, `ja_JP`, and `ko_KR`. The 22 India language variants sample from `en_IN` and require no extra download.
+
+<Note>
+Only `usersim panel`, `usersim simulate --locale`, and `usersim simulate --materialize-inputs` require downloaded persona datasets. Replaying stored rows (`usersim simulate --inputs`), `usersim smoke`, `--dry-run`, `usersim eval`, `usersim report`, and `usersim select` do not need NGC setup.
+</Note>
+
+## Telemetry
+
+NeMo User Sim runs on NeMo Data Designer, which sends anonymous usage telemetry to NVIDIA (model names and input/output token counts, with no user or device identifiers). User Sim sets `NEMO_SESSION_PREFIX=usersim-` at import time unless already set.
+
+To opt out completely:
+
+```bash
+export NEMO_TELEMETRY_ENABLED=false
+```
+
+See [Troubleshooting & Costs](/guides/troubleshooting) for common setup fixes and environment variables.

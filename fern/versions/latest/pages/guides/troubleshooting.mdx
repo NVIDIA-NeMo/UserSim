@@ -1,0 +1,46 @@
+---
+title: "Troubleshooting & Costs"
+description: "Fix common setup issues (NGC CLI, missing personas, provider limits), understand command costs, and configure privacy/telemetry."
+---
+
+This page covers the most frequent installation and runtime issues along with which commands incur model costs.
+
+## Free / Offline vs. Live / Billable Commands
+
+| Command | Network / Model Calls | Notes |
+|---|---|---|
+| `usersim smoke` | None (free, offline) | Validates catalogs, probe assets, dashboards, and extensions |
+| `usersim simulate --dry-run`, `usersim eval --dry-run`, `usersim gen-assets --dry-run` | None (free, offline) | Resolves the full plan and exits before any model call |
+| `usersim panel`, `usersim report`, `usersim rescore`, `usersim select`, `usersim validate-assets` | None (free, offline) | Pure local Parquet, pandas, JSON, and HTML processing |
+| `usersim simulate` | **Live / billable** | Calls `user_model`, `assistant_model`, `judge_model`, plus `summary_model` and `api_response_model` as needed |
+| `usersim eval` | **Live / billable** | Calls `evaluator_model` plus any model-backed scorers selected |
+| `usersim gen-assets`, `usersim evaluate-assets` | **Live / billable** | Calls `doc_gen_model` / `asset_judge_model` |
+
+### Controlling Simulation Cost
+
+- Use `--no-assistant-judge` during large training/rollout runs to skip per-turn in-sim assistant judging.
+- Lower `--max-turns` or test with `--num-rows 5` before scaling up.
+- Reuse stored trajectories with `usersim eval` and `usersim rescore` instead of re-simulating when adjusting rubrics.
+
+## Common Setup Issues
+
+### `usersim setup-ngc` exits with code 2 on macOS or Windows
+`usersim setup-ngc` installs a pinned Linux binary into your virtual environment. On macOS or Windows, download and install the CLI from [NVIDIA's NGC CLI installer](https://org.ngc.nvidia.com/setup/installers/cli), then run `ngc config set` and `data-designer download personas --locale en_US`.
+
+### `data-designer download personas` fails even with `NGC_CLI_API_KEY` exported
+Data Designer reads `~/.ngc/config` in addition to environment variables. Run `ngc config set` once per machine to store your NGC key and org.
+
+### Missing persona dataset error before simulation
+`usersim simulate`, `usersim panel`, and `--materialize-inputs` check `~/.data-designer/managed-assets/datasets/<locale>.parquet` before making any model call and print the exact `data-designer download personas --locale <locale>` command needed. All 22 India language variants use the `en_IN` dataset.
+
+### Judge returns no verdict on reasoning models (`max_tokens`)
+If a rubric judge reasons extensively before emitting JSON, it can exhaust the default `4096` token budget (`8192` in dense-script locales) and leave the row without a verdict. Set an explicit larger `max_tokens` on that judge's row in your models TOML file; `usersim eval` honors each judge model's configured `max_tokens` (scaled for dense scripts).
+
+### Provider rejects `max_tokens` on reasoning models
+Reasoning endpoints often require `max_completion_tokens` instead of `max_tokens`. `usersim.engine.core.llm` automatically translates and retries once when a provider returns that error, and omitting `max_tokens` on reasoning-model rows avoids the retry altogether.
+
+## Privacy, Debug Logs, and Telemetry
+
+- **Usage telemetry:** Data Designer reports anonymous model names and token counts by default (prefixed `usersim-`). Disable with `export NEMO_TELEMETRY_ENABLED=false`.
+- **Debug transcripts:** Full prompt/response logging (`USERSIM_DEBUG_LOG=<path>`) is **off by default** so conversation transcripts are never written to disk unintentionally.
+- **Assistant reasoning traces:** Stored on assistant messages by default (`reasoning_content`) and retained in `usersim select` exports. Pass `--no-store-reasoning` to `usersim simulate` if thinking traces must not be persisted.

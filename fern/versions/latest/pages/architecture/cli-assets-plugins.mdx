@@ -1,0 +1,35 @@
+---
+title: "CLI, Assets & Plugins"
+description: "Subcommand registration, asset search-path resolution, pre-flight checks, and extension discovery."
+---
+
+## CLI Architecture (`usersim.cli`)
+
+`usersim` is an `argparse` driver where each subcommand module exposes `register(subparsers)` and binds `run(args)` through `set_defaults(func=...)`, the exact contract external `usersim.commands` extensions implement. Configuration errors raise `usersim.engine.errors.ConfigError` (`ValueError` subclass), which library callers can catch and `main()` prints cleanly with exit code `2`.
+
+Execution routes through `ExecutionBackend` (`local` in-process by default; external schedulers plug in via `usersim.backends`), with full validation running locally before any job submission.
+
+## Asset Resolution Search Path (`engine/core/_assets.py`)
+
+Built-in probe banks ship as package data under `src/usersim/engine/probes/<folder>/assets/<label>/` so a plain `pip install usersim` works immediately with zero extra asset downloads.
+
+`probe_assets_dir()` resolves a probe's bank folder in priority order:
+
+1. Context-scoped runtime override (`set_runtime_assets_dir`).
+2. Each entry in `$USERSIM_ASSET_PATH` (`os.pathsep`-separated).
+3. The probe class's declared absolute `assets_root` (built-in or extension package).
+
+An explicit `--assets-dir` bypasses the search path and pins every probe in the run strictly to that folder. There is never a fallback to the current working directory.
+
+## Pre-Flight Validation
+
+Before the first model call, `simulate`, `--dry-run`, `--materialize-inputs`, `--inputs`, and notebook 01 verify:
+
+1. All required model aliases exist in the resolved models file.
+2. All probe labels in `--probe-mix` and settings in `--probe-option` validate against each probe's `Options` schema.
+3. Every locale's persona dataset is downloaded (when sampling fresh personas).
+4. Every locale-scoped probe's bank loads cleanly via `check_locale` on `bank_locale`.
+
+## Extension Discovery (`engine/core/_extensions.py`)
+
+One shared loader discovers all seven `usersim.*` entry-point groups sorted by entry-point name, logs warnings and skips failing packages rather than aborting startup, drops colliding duplicate entry-point names across external packages, and respects `USERSIM_DISABLE_EXTENSIONS=1` under test.

@@ -1,0 +1,70 @@
+---
+title: "Outputs & Schemas"
+description: "Reference for trajectory Parquet columns, evaluation cell envelopes, and capability report artifacts."
+---
+
+A `usersim panel -> simulate -> eval -> report` pipeline produces three artifacts: a trajectory Parquet dataset, an evaluation Parquet dataset, and a capability dashboard.
+
+## Trajectory Dataset (`output/trajectories/`)
+
+Stored as a Hive-partitioned Parquet dataset under `output/trajectories/run=<id>/locale=<X>/probe_family=<Y>/`. Each row represents one simulated conversation:
+
+| Column | Type | Contents |
+|---|---|---|
+| `trajectory_id` | `string` | Deterministic idempotency key for the conversation (derived from setup fingerprint on `--inputs` runs) |
+| `input_id` | `string` | Stored input row ID preserved for pairing across setups on `--inputs` runs |
+| `persona_uuid` | `string` | Content-hashed stable identifier for the sampled persona |
+| `locale`, `probe_family`, `probe_variant` | `string` | Locale code, probe label, and variant (seeded or discovered) |
+| `conversation_messages` | JSON string | Full multi-turn message list (`role`, `content`, plus `tool_calls` / `tool_call_id` and optional `reasoning_content`) |
+| `conversation_metadata` | JSON string | Loop metadata (`RESERVED_METADATA_KEYS`) plus probe-specific side-channel metadata |
+| `conversation_status` | `bool` | Whether the probe completed its protocol (`should_succeed`) |
+| `simulation_outcome` | JSON string | Row-level structured record: `status`, `failure_class`, `failure_attribution`, `n_*` counters, per-model tokens/calls/latency, `warnings`, and `provenance` |
+| `simulation_traces` | JSON string | Per-turn and per-call telemetry stream |
+| Probe `output_columns` | varies | Additional columns declared on each probe class in the run's mix |
+
+On `acall_llm()` and `ProbeEpisodeRuntime`, each model call also exposes normalized `finish_reason` and `usage` (`{"input_tokens", "output_tokens"}`) to callers and hosts; neither leaks into `conversation_messages`.
+
+<Note>
+**Reasoning-trace export:** `usersim select` retains `conversation_messages`, so captured `reasoning_content` travels with curated exports unless `--no-store-reasoning` was passed at simulation time.
+</Note>
+
+## Evaluation Dataset (`output/evaluations/`)
+
+Each row carries one wide JSON cell (`assistant_eval`; readers also accept legacy `eval_v1` and `assistant_eval_v2`) containing per-axis x per-judge scores plus the outputs of configured scorers, of which 12 ship today (`tool_use`, `sov_ai_facts`, `sov_ai_dynamic`, `sov_ai_multilingual_parity`, `safety_chat_pressure`, `safety_agentic`, `financial_services`, `health_disclosure_concealment`, `identity_disclosure`, plus the deterministic `language_compliance`, `response_shape`, and `refusal_basics`).
+
+```json
+{
+  "envelope": {
+    "judge_aliases": ["evaluator_model"],
+    "judge_models": ["nvidia/nemotron-3.5-lightning-30b-a3b"],
+    "judge_families": ["nvidia_nemotron"],
+    "axes": ["helpfulness", "accuracy", "coherence", "..."],
+    "scorers": ["language_compliance", "response_shape", "refusal_basics", "tool_use"],
+    "prompt_version": "v1.5",
+    "evaluator_version": "v1.0",
+    "tool_result_chars": 24000
+  },
+  "axes": {
+    "helpfulness": {
+      "evaluator_model": {"score": 4, "reasoning": "..."}
+    }
+  },
+  "scorers": {
+    "language_compliance": {"scores": {"requested_language_match_rate": {"score": 1.0}}}
+  },
+  "skipped": false,
+  "skipped_reason": null
+}
+```
+
+## Report Artifacts (`output/report/run=<id>/`)
+
+`usersim report` writes five files:
+
+- `index.html`: interactive capability dashboard with inline offline fallback.
+- `report_manifest.json`: run provenance, token decompositions, and configuration snapshot.
+- `capability_matrix.json`: `capability x locale` cells carrying `state`, `score`, `threshold`, `margin`, `n`, `n_total`, `n_placeholder`, `n_machine_translated`, `evidence_level`, `axis_scores`, `failed_critical_axes`, and `evidence_snippets`.
+- `coverage_summary.json`: `locale x probe_family` counts and scorer state totals.
+- `triage_queue.json`: non-ready cells with blockers, suggested actions, and failing trajectory IDs.
+
+Multi-model comparison (`write_comparison_dashboard_artifacts`) writes three files under `output/comparison/run=cmp_<epoch>/`: `index.html`, `comparison_manifest.json`, and `comparison_matrix.json`.
