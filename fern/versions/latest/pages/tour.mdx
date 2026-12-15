@@ -1,0 +1,52 @@
+---
+title: "Interactive Tour"
+description: "Walk through NeMo User Sim step by step: sample personas, play multi-turn probes, grade replies, build commands, and compute RL rewards."
+---
+
+import { PersonaExplorer } from "@/components/interactive/PersonaExplorer";
+import { ProbeWalkthrough } from "@/components/interactive/ProbeWalkthrough";
+import { EvaluationGrader } from "@/components/interactive/EvaluationGrader";
+import { SimulationLauncher } from "@/components/interactive/SimulationLauncher";
+import { TrainingRewardLab } from "@/components/interactive/TrainingRewardLab";
+
+Experience the full NeMo User Sim lifecycle directly in the browser. Every stage below mirrors the real architecture: **census-grounded population -> behavioral realism -> multi-turn probe -> out-of-sim evaluation -> training data and RL rewards**.
+
+## 1. Sample Census-Grounded Personas
+
+Pick any of the 11 shipped locales, draw different individuals, watch OCEAN traits shift interaction style and native-language phrasing, and test how an unhelpful reply triggers reactive frustration.
+
+<PersonaExplorer />
+
+Deep dive: [Personas & Behavior](/concepts/personas) and [Locales & Languages](/concepts/locales).
+
+## 2. Run Multi-Turn Probes
+
+Step through four representative probe shapes, including schema/credential tool verification, discoverable financial tools, multi-turn safety reframing, and deterministic clinical Guard pacing.
+
+<ProbeWalkthrough />
+
+Deep dive: [Probe Overview & Coverage](/probes/overview) and [Conversation Engine](/architecture/engine).
+
+## 3. Grade Out of Sim
+
+Click through each assistant turn to see how User Sim combines 1-5 rubric judge axes with mechanical and ground-truth scorer checks, and why a single ungrounded tool claim blocks a capability cell.
+
+<EvaluationGrader />
+
+Deep dive: [Evaluation & Scorers](/concepts/evaluation) and [Dashboards & Sim Health](/guides/outputs-and-dashboards).
+
+## 4. Configure and Launch a Run
+
+Choose your locale, probe, scale, and mode to preview the simulation flow and generate copy-pasteable `usersim` commands ready for your terminal.
+
+<SimulationLauncher />
+
+Deep dive: [Running Simulations](/guides/running-simulations) and [CLI Reference](/reference/cli).
+
+## 5. Turn Failures into a Better Model
+
+Switch between offline SFT curation (`usersim select`), controlled DPO pairs (`--inputs`), and online GRPO training in NeMo Gym, and test how `should_succeed` gates rollout rewards.
+
+<TrainingRewardLab />
+
+Deep dive: [Training Data & NeMo Gym](/concepts/training-and-gym) and [External Probe Runtime](/extending/external-runtime).

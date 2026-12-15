@@ -3,7 +3,11 @@ title: "Probe Overview & Coverage"
 description: "Catalog of all 14 built-in probes, per-locale coverage, review flags, and probe option configuration."
 ---
 
+import { ProbeWalkthrough } from "@/components/interactive/ProbeWalkthrough";
+
 A probe defines *what* a simulated user is trying to accomplish: the interaction pattern, turn-one sourcing, mock environment (when tools are used), and protocol completion rules. User Sim ships 14 probes, each targeting a distinct failure mode, and you can add more without modifying the core repository via [Extension Architecture](/extending/overview).
+
+<ProbeWalkthrough />
 
 ## Built-In Probe Catalog
 

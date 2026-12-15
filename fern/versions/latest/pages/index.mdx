@@ -4,6 +4,7 @@ description: "Simulate a statistically representative population of users intera
 ---
 
 import { BadgeLinks } from "@/components/BadgeLinks";
+import { WelcomePreview } from "@/components/interactive/WelcomePreview";
 
 <BadgeLinks
   badges={[
@@ -25,13 +26,11 @@ import { BadgeLinks } from "@/components/BadgeLinks";
   ]}
 />
 
-Simulate a statistically representative population of users, sampled from persona datasets (such as census-grounded [Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas)), having multi-turn conversations with your model or agentic system. Every run produces trajectories that serve two goals at once: **evaluation signal** and **curated training data**, before you have production traffic to learn from.
+Simulate a statistically representative population of users, sampled from persona datasets (such as census-grounded [Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas)), having multi-turn conversations with your model or agentic system. Use the same simulation platform for two distinct workflows before you have production traffic to learn from: **evaluation** (typically powered by frontier user and judge models to benchmark your assistant) and **synthetic training data generation** (typically powered by open-weight models whose trajectories you curate for SFT, preference tuning, or RL).
 
 **14 probes · 11 shipped locales across 9 countries (+ 22 India language variants) · 8M+ census-grounded personas · 3,397 tools across 143 toolsets · 12 evaluator scorers**
 
-<Frame caption="Simulated users drawn from census-grounded populations, conversing in their native languages across 14 multi-turn probes.">
-  ![NeMo User Sim: population-grounded user simulation across the USA, Brazil, France, India, and Japan.](/images/hero.jpg)
-</Frame>
+<WelcomePreview />
 
 ## Why Population-Grounded Simulation?
 

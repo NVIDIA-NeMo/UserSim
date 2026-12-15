@@ -3,7 +3,11 @@ title: "Running Simulations"
 description: "Control locales, panels, stored-row A/B replays, turn limits, probe options, and execution flags."
 ---
 
+import { SimulationLauncher } from "@/components/interactive/SimulationLauncher";
+
 `usersim simulate` supports three sampling modes depending on whether you want fresh population draws, a fixed locale shape, or an exact controlled A/B comparison over identical users and scenarios.
+
+<SimulationLauncher />
 
 ## Sampling Fresh Personas (`--locale`)
 

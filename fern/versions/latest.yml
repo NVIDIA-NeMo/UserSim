@@ -7,6 +7,9 @@ navigation:
       - page: Welcome
         slug: welcome
         path: ./latest/pages/index.mdx
+      - page: Interactive Tour
+        slug: interactive-tour
+        path: ./latest/pages/tour.mdx
       - page: Quickstart
         slug: quickstart
         path: ./latest/pages/quickstart.mdx

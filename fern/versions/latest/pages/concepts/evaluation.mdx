@@ -3,7 +3,11 @@ title: "Evaluation & Scorers"
 description: "Out-of-sim trajectory scoring with cross-family judge ensembles, 12 built-in scorers, and idempotent re-evaluation."
 ---
 
+import { EvaluationGrader } from "@/components/interactive/EvaluationGrader";
+
 Evaluation in NeMo User Sim runs **out of sim**: `usersim simulate` writes Hive-partitioned trajectory Parquet files, and `usersim eval` reads them afterwards. Decoupling scoring from simulation lets you iterate on rubrics, swap judge models, or recompute deterministic scorers (`usersim rescore`) without regenerating conversations.
+
+<EvaluationGrader />
 
 ## Two Complementary Signals
 
