@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field
 from functools import cache
 from typing import Any
 
@@ -58,12 +58,15 @@ class UserTurn:
 
     The loop appends ``text`` as the user's message, as written, and skips its
     follow-up prompt, user-turn judge, early-stop check and frustration for the
-    turn. A turn that doesn't end the conversation must have text.
+    turn. A turn that doesn't end the conversation must have text. Every field
+    after ``text`` is keyword-only, so ``UserTurn("hi", {...})`` can't put a record
+    into ``end`` and end the conversation by mistake.
     """
 
     #: What the user says. When the turn ends the conversation it may be None or
     #: empty: the conversation then ends without another user message.
     text: str | None = None
+    _: KW_ONLY
     #: Whether the user ends the conversation with this turn. The assistant is not called again.
     end: bool = False
     #: This turn's record, kept in ``conversation_metadata["user_turns"]`` with the turn.
@@ -76,6 +79,8 @@ class UserTurn:
     def __post_init__(self) -> None:
         if self.text is not None and not isinstance(self.text, str):
             raise TypeError(f"UserTurn.text must be a str or None, not {type(self.text).__name__}")
+        if not isinstance(self.end, bool):
+            raise TypeError(f"UserTurn.end must be a bool, not {type(self.end).__name__}")
         if not isinstance(self.metadata, Mapping):
             raise TypeError(f"UserTurn.metadata must be a mapping, not {type(self.metadata).__name__}")
         if self.speaker is not None and not isinstance(self.speaker, str):

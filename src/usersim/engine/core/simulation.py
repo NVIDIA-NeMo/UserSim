@@ -1211,6 +1211,8 @@ class ConversationLoop:
         if verbatim_first is None and writes_user_turns:
             opening, failed = await _ask_for_user_turn(probe, state, 0, loop_started_at=_t_loop_start, round_idx=0)
             if failed is not None:
+                # No opening was written, so the row's user_query is empty, as on any failed row.
+                data["user_query"] = ""
                 return failed
 
         if verbatim_first is not None:

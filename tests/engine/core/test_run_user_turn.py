@@ -224,11 +224,17 @@ class TestUserTurn:
             ({"text": 5}, "text"),
             ({"text": "hi", "metadata": None}, "metadata"),
             ({"text": "hi", "speaker": 1}, "speaker"),
+            ({"text": "hi", "end": 1}, "end"),
+            ({"text": "hi", "end": "yes"}, "end"),
         ],
     )
     def test_a_field_of_the_wrong_type_is_refused(self, fields: dict[str, Any], named: str) -> None:
         with pytest.raises(TypeError, match=f"UserTurn.{named}"):
             UserTurn(**fields)
+
+    def test_fields_after_text_are_keyword_only(self) -> None:
+        with pytest.raises(TypeError, match="positional"):
+            UserTurn("hi", True)  # type: ignore[misc]
 
     def test_the_policy_keeps_the_loop_from_asking_after_the_last_turn_by_default(self) -> None:
         assert UserTurnPolicy().user_replies_after_last_turn is False
@@ -366,6 +372,7 @@ class TestTheLoop:
         outcome = json.loads(row["simulation_outcome"])
         assert (outcome["status"], outcome["failure_attribution"]) == ("failed", "user_model")
         assert (_dialogue(row), prompts, row["num_turns"]) == ([], [], 0)
+        assert row["user_query"] == ""
 
     async def test_any_other_exception_propagates(self) -> None:
         """A bug in the probe is not blamed on the user model: it leaves the loop as it was raised."""
