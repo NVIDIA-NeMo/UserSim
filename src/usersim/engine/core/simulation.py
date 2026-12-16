@@ -11,6 +11,7 @@ ProbeAdapter implementations.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import re
@@ -568,19 +569,64 @@ def _first_user_message(probe: Any, text: str) -> dict[str, Any]:
     return {"role": "user", "content": f"{context}\n\n{text}" if context else text}
 
 
+def _has_text(turn: UserTurn) -> bool:
+    """Whether a written turn says anything; a silent end does not."""
+    return bool((turn.text or "").strip())
+
+
 def _record_user_turn(
     state: ConversationState, turn: UserTurn, turn_idx: int, *, message: dict[str, Any] | None = None
 ) -> None:
     """Keep a turn the probe wrote in ``state.metadata["user_turns"]``, and its text as the user's message.
 
-    ``message`` is the message the assistant sees, when it isn't the text as written.
+    ``message`` is the message the assistant sees, when it isn't the text as written. The record keeps a
+    deep copy of the turn's metadata, so a probe that reuses a dict, or a list inside one, changes no
+    earlier record.
     """
-    if (turn.text or "").strip():
+    if _has_text(turn):
         state.messages.append(message or {"role": "user", "content": turn.text})
         state.user_history.append({"role": "assistant", "content": turn.text})
     state.metadata.setdefault("user_turns", []).append(
-        {"turn_idx": turn_idx, "end": turn.end, "speaker": turn.speaker, "metadata": dict(turn.metadata)}
+        {
+            "turn_idx": turn_idx,
+            "end": turn.end,
+            "speaker": turn.speaker,
+            "metadata": copy.deepcopy(dict(turn.metadata)),
+        }
     )
+
+
+async def _ask_for_user_turn(
+    probe: Any,
+    state: ConversationState,
+    turn_idx: int,
+    *,
+    loop_started_at: float,
+    round_idx: int,
+) -> tuple[UserTurn | None, dict | None]:
+    """The probe's ``run_user_turn(state, turn_idx)``, and the failed row if it ran out of context.
+
+    A ``ContextWindowError`` fails the row against the alias it names, keeping the conversation so far, as
+    for ``after_assistant_turn``; ``round_idx`` is the loop turn it is reported at. Any other exception
+    propagates. A value that is neither a ``UserTurn`` nor None raises ``TypeError``.
+    """
+    try:
+        turn = await probe.run_user_turn(state, turn_idx)
+    except ContextWindowError as e:
+        return None, _model_failure_result(
+            probe=probe,
+            state=state,
+            loop_started_at=loop_started_at,
+            error=e,
+            alias=e.alias,
+            turn_idx=round_idx,
+        )
+    if turn is not None and not isinstance(turn, UserTurn):
+        raise TypeError(
+            f"{probe.label}.run_user_turn returned {type(turn).__name__}; return a UserTurn, "
+            "or None for the loop's own turn"
+        )
+    return turn, None
 
 
 def _end_by_user(probe: Any, state: ConversationState, turn_idx: int, *, early: bool) -> None:
@@ -700,7 +746,7 @@ class ConversationLoop:
         asst_system = probe.get_assistant_system_prompt()
         state.messages = [{"role": "system", "content": asst_system}] if asst_system else []
         state.user_history = [{"role": "system", "content": probe.get_user_system_prompt()}]
-        _record_user_turn(state, turn, 0, message=_first_user_message(probe, turn.text or ""))
+        _record_user_turn(state, turn, 0, message=_first_user_message(probe, turn.text) if _has_text(turn) else None)
         state.metadata.setdefault("user_judge_ratings", [])
         state.metadata.setdefault("frustration_events", [])
         state.outcome.add_trace(
@@ -1160,20 +1206,12 @@ class ConversationLoop:
         # A probe that writes its user's turns (``run_user_turn``) may write the
         # opening too, when it has no verbatim one. None falls back to
         # generate-and-gate.
-        run_user_turn = getattr(probe, "run_user_turn", None)
+        writes_user_turns = getattr(probe, "run_user_turn", None) is not None
         opening = None
-        if verbatim_first is None and run_user_turn is not None:
-            try:
-                opening = await run_user_turn(state, 0)
-            except ContextWindowError as e:
-                return _model_failure_result(
-                    probe=probe,
-                    state=state,
-                    loop_started_at=_t_loop_start,
-                    error=e,
-                    alias=e.alias,
-                    turn_idx=0,
-                )
+        if verbatim_first is None and writes_user_turns:
+            opening, failed = await _ask_for_user_turn(probe, state, 0, loop_started_at=_t_loop_start, round_idx=0)
+            if failed is not None:
+                return failed
 
         if verbatim_first is not None:
             self._inject_verbatim_first_turn(
@@ -1189,7 +1227,7 @@ class ConversationLoop:
             expl = ""
         elif opening is not None:
             self._open_with_user_turn(probe, state, opening)
-            user_query = opening.text or ""
+            user_query = opening.text if _has_text(opening) else ""
             data["user_query"] = user_query
             if opening.end:
                 _end_by_user(probe, state, 0, early=cfg.max_turns > 0)
@@ -1473,21 +1511,19 @@ class ConversationLoop:
             # After the last assistant turn it is asked only when its policy
             # says the user replies there.
             last_turn = turn_idx >= cfg.max_turns - 1
-            if run_user_turn is not None and (not last_turn or user_replies_after_last_turn):
-                try:
-                    written = await run_user_turn(state, turn_idx + 1)
-                except ContextWindowError as e:
-                    return _model_failure_result(
-                        probe=probe,
-                        state=state,
-                        loop_started_at=_t_loop_start,
-                        error=e,
-                        alias=e.alias,
-                        turn_idx=turn_idx,
-                    )
+            if writes_user_turns and (not last_turn or user_replies_after_last_turn):
+                written, failed = await _ask_for_user_turn(
+                    probe, state, turn_idx + 1, loop_started_at=_t_loop_start, round_idx=turn_idx
+                )
+                if failed is not None:
+                    return failed
                 if written is not None:
                     _record_user_turn(state, written, turn_idx + 1)
                     pending_frustration = ""
+                    logger.info(
+                        f"  |-- {probe.label} turn {turn_idx + 1}/{cfg.max_turns}: "
+                        f"{time.monotonic() - t_turn:.1f}s (assistant + asst_judge + written user turn)"
+                    )
                     if written.end:
                         _end_by_user(probe, state, turn_idx + 1, early=not last_turn)
                         break

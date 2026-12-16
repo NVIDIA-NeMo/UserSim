@@ -74,6 +74,12 @@ class UserTurn:
     speaker: str | None = None
 
     def __post_init__(self) -> None:
+        if self.text is not None and not isinstance(self.text, str):
+            raise TypeError(f"UserTurn.text must be a str or None, not {type(self.text).__name__}")
+        if not isinstance(self.metadata, Mapping):
+            raise TypeError(f"UserTurn.metadata must be a mapping, not {type(self.metadata).__name__}")
+        if self.speaker is not None and not isinstance(self.speaker, str):
+            raise TypeError(f"UserTurn.speaker must be a str or None, not {type(self.speaker).__name__}")
         if not self.end and not (self.text or "").strip():
             raise ValueError("a UserTurn that doesn't end the conversation needs text")
 

@@ -99,10 +99,47 @@ class _EndsSilentlyAtTwo(_WritesFollowUps):
 
 
 class _EndsAtOpening(OpenEndedProbe):
+    """Ends at the opening with nothing to say, so the assistant's app has no message to open."""
+
     label = "ext_ends_at_opening"
 
+    def user_context(self) -> str:
+        raise AssertionError("a silent opening opens no message")
+
     async def run_user_turn(self, state: Any, turn_idx: int) -> UserTurn | None:
-        return UserTurn(end=True)
+        return UserTurn("   ", end=True)
+
+
+class _OpensWithContext(_WritesEveryTurn):
+    label = "ext_opens_with_context"
+
+    def user_context(self) -> str:
+        return "Today is Monday."
+
+
+class _WritesOnlyTheOpening(OpenEndedProbe):
+    """Writes the opening and leaves every later turn to the loop."""
+
+    label = "ext_writes_only_the_opening"
+
+    async def run_user_turn(self, state: Any, turn_idx: int) -> UserTurn | None:
+        return UserTurn("written 0") if turn_idx == 0 else None
+
+
+class _OpeningRunsOutOfContext(OpenEndedProbe):
+    label = "ext_opening_runs_out_of_context"
+
+    async def run_user_turn(self, state: Any, turn_idx: int) -> UserTurn | None:
+        raise ContextWindowError("user_model", ValueError("too long"))
+
+
+class _ReturnsAString(_WritesFollowUps):
+    """Returns the text alone, as ``get_verbatim_first_user_turn`` would."""
+
+    label = "ext_returns_a_string"
+
+    async def run_user_turn(self, state: Any, turn_idx: int) -> Any:
+        return "written" if turn_idx == 1 else None
 
 
 class _RepliesAfterLast(_WritesFollowUps):
@@ -124,15 +161,16 @@ class _EndsAfterLast(_RepliesAfterLast):
 
 
 class _ReusesItsRecord(_WritesFollowUps):
-    """Hands the loop the same dict each turn and changes it afterwards."""
+    """Hands the loop the same dict each turn, with a list inside it, and changes both afterwards."""
 
     label = "ext_reuses_its_record"
 
     async def run_user_turn(self, state: Any, turn_idx: int) -> UserTurn | None:
         if turn_idx == 0:
             return None
-        record = self.__dict__.setdefault("_record", {})
+        record = self.__dict__.setdefault("_record", {"moves": []})
         record["turn"] = turn_idx
+        record["moves"].append(f"m{turn_idx}")
         return UserTurn(f"written {turn_idx}", metadata=record)
 
 
@@ -147,6 +185,15 @@ class _RunsOutOfContext(_WritesFollowUps):
 
 class _Breaks(_WritesFollowUps):
     label = "ext_breaks"
+
+    async def run_user_turn(self, state: Any, turn_idx: int) -> UserTurn | None:
+        if turn_idx == 2:
+            raise RuntimeError("a bug in the probe")
+        return await super().run_user_turn(state, turn_idx)
+
+
+class _BreaksWithAKeyError(_WritesFollowUps):
+    label = "ext_breaks_with_a_key_error"
 
     async def run_user_turn(self, state: Any, turn_idx: int) -> UserTurn | None:
         if turn_idx == 2:
@@ -170,6 +217,18 @@ class TestUserTurn:
     @pytest.mark.parametrize("text", [None, ""])
     def test_a_turn_that_ends_may_have_none(self, text: str | None) -> None:
         assert UserTurn(text, end=True).end
+
+    @pytest.mark.parametrize(
+        ("fields", "named"),
+        [
+            ({"text": 5}, "text"),
+            ({"text": "hi", "metadata": None}, "metadata"),
+            ({"text": "hi", "speaker": 1}, "speaker"),
+        ],
+    )
+    def test_a_field_of_the_wrong_type_is_refused(self, fields: dict[str, Any], named: str) -> None:
+        with pytest.raises(TypeError, match=f"UserTurn.{named}"):
+            UserTurn(**fields)
 
     def test_the_policy_keeps_the_loop_from_asking_after_the_last_turn_by_default(self) -> None:
         assert UserTurnPolicy().user_replies_after_last_turn is False
@@ -242,12 +301,29 @@ class TestTheLoop:
             "metadata": {"memory": "written"},
         }
 
-    async def test_an_opening_that_ends_calls_no_model(self) -> None:
+    async def test_an_opening_that_ends_without_text_calls_no_model(self) -> None:
         row, prompts = await _run(_EndsAtOpening)
 
         assert _dialogue(row) == []
         assert prompts == []
         assert _metadata(row)["user_ended_at_turn"] == 0
+        assert row["user_query"] == ""
+
+    async def test_a_written_opening_reaches_the_assistant_after_the_apps_context(self) -> None:
+        row, prompts = await _run(_OpensWithContext)
+
+        assert _dialogue(row)[0] == ("user", "Today is Monday.\n\nwritten 0")
+        assert row["user_query"] == "written 0"
+        first_assistant_request = next(p for p in prompts if p["role"] == "assistant")["messages"]
+        assert {"role": "user", "content": "Today is Monday.\n\nwritten 0"} in first_assistant_request
+
+    async def test_the_loop_writes_the_turns_the_probe_leaves_to_it(self) -> None:
+        row, prompts = await _run(_WritesOnlyTheOpening)
+
+        assert [content for role, content in _dialogue(row) if role == "user"] == ["written 0", _GENERATED, _GENERATED]
+        assert [t["turn_idx"] for t in _metadata(row)["user_turns"]] == [0]
+        assert _roles(prompts).count("user") == 2
+        assert "user_followup_gate" in _trace_kinds(row)
 
     async def test_the_user_replies_after_the_last_turn_only_when_the_policy_says_so(self) -> None:
         row, _ = await _run(_RepliesAfterLast)
@@ -269,7 +345,10 @@ class TestTheLoop:
     async def test_each_turns_record_is_kept_as_it_was_returned(self) -> None:
         row, _ = await _run(_ReusesItsRecord)
 
-        assert [t["metadata"] for t in _metadata(row)["user_turns"]] == [{"turn": 1}, {"turn": 2}]
+        assert [t["metadata"] for t in _metadata(row)["user_turns"]] == [
+            {"moves": ["m1"], "turn": 1},
+            {"moves": ["m1", "m2"], "turn": 2},
+        ]
 
     async def test_a_context_window_error_fails_the_row_against_its_alias(self) -> None:
         row, _ = await _run(_RunsOutOfContext)
@@ -281,12 +360,28 @@ class TestTheLoop:
         assert [content for role, content in _dialogue(row) if role == "user"] == [_GENERATED, "written 1"]
         assert row["num_turns"] == 2
 
-    async def test_any_other_exception_propagates_as_the_probes_own(self) -> None:
-        """A bug in the probe is not blamed on the user model: the generator aborts the row as the scenario's."""
-        row, _ = await _run(_Breaks)
+    async def test_a_context_window_error_on_the_opening_fails_the_row_against_its_alias(self) -> None:
+        row, prompts = await _run(_OpeningRunsOutOfContext)
+
+        outcome = json.loads(row["simulation_outcome"])
+        assert (outcome["status"], outcome["failure_attribution"]) == ("failed", "user_model")
+        assert (_dialogue(row), prompts, row["num_turns"]) == ([], [], 0)
+
+    async def test_any_other_exception_propagates(self) -> None:
+        """A bug in the probe is not blamed on the user model: it leaves the loop as it was raised."""
+        with pytest.raises(RuntimeError, match="a bug in the probe"):
+            await _run(_Breaks)
+
+    async def test_the_generator_aborts_the_row_for_the_errors_it_catches(self) -> None:
+        """``KeyError`` is one of the exceptions the generator turns into an aborted row, as for any probe hook."""
+        row, _ = await _run(_BreaksWithAKeyError)
 
         outcome = json.loads(row["simulation_outcome"])
         assert (outcome["failure_class"], outcome["failure_attribution"]) == ("scenario_aborted", "scenario_logic")
+
+    async def test_a_hook_that_returns_something_else_raises_a_type_error_naming_it(self) -> None:
+        with pytest.raises(TypeError, match="ext_returns_a_string.run_user_turn returned str"):
+            await _run(_ReturnsAString)
 
 
 def test_a_plain_def_hook_is_reported() -> None:

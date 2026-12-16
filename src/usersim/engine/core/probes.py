@@ -839,8 +839,9 @@ class BaseProbe:
         The probe's own model calls go through ``acall_llm`` with
         ``self._models``, so a hosted run sees them as the user's activations. A
         ``ContextWindowError`` fails the row against the alias it names; any
-        other exception propagates. The default returns None: the loop writes
-        every turn.
+        other exception propagates. Anything returned but a ``UserTurn`` or None
+        raises ``TypeError``. The default returns None: the loop writes every
+        turn.
         """
         return None
 
