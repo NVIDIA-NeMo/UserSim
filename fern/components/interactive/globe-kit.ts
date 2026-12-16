@@ -448,14 +448,17 @@ export function createGlobe(canvas: HTMLCanvasElement, stops: readonly GlobeStop
     return T;
   };
 
-  // how well a stop stays in view over the next ms of steady spin: its lowest facing value now, halfway and at the end
+  // how well a stop stays in view over the next ms of steady spin: its lowest facing value now, halfway and at the end.
+  // During a turn the view is judged from where the turn ends, since that is where the globe is going
   const visibleFor = (i: number, ms: number): number => {
     const v = S[i].v;
-    const cp = Math.cos(view.pitch);
-    const sp = Math.sin(view.pitch);
+    const yaw0 = turn ? turn.y0 + turn.d : view.yaw;
+    const pitch = turn ? turn.p1 : view.pitch;
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
     let m = 1;
     for (const k of [0, 0.5, 1]) {
-      const y = view.yaw + SPIN * ms * k;
+      const y = yaw0 + SPIN * ms * k;
       const z1 = v.x * Math.sin(y) + v.z * Math.cos(y);
       m = Math.min(m, v.y * sp + z1 * cp);
     }

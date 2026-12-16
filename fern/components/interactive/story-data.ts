@@ -347,6 +347,22 @@ export interface WelcomeTrajectorySample {
   disclosureStyle: SamplePersona["disclosureStyle"];
   userMessage: string;
   englishTranslation?: string;
+  /** The assistant's turn 1 from the same trajectory. Without it the agent card shows status only. */
+  assistantReply?: WelcomeAssistantReply;
+}
+
+/**
+ * The assistant's first turn, as recorded in the trajectory. The hero card shortens `text` and
+ * `englishTranslation` itself, so they can be pasted in full.
+ */
+export interface WelcomeAssistantReply {
+  /** the model that produced the trajectory, e.g. "gemma-4-31b-it" */
+  model: string;
+  /** tool calls the assistant made in turn 1, in order; arguments as an object or a JSON string */
+  toolCalls?: readonly { name: string; arguments?: Readonly<Record<string, unknown>> | string }[];
+  /** the reply text the user saw (after any tool results), in the conversation's language */
+  text?: string;
+  englishTranslation?: string;
 }
 
 // Authentic Turn-1 trajectories sampled from open-weight runs (openai/gpt-oss-20b + google/gemma-4-31b-it)

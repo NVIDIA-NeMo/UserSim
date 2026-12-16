@@ -9,33 +9,24 @@ import { clamp, createGlobe, drawAgent, drawFlow, drawPerson, phaseAt, prefersRe
 import type { Globe, GlobeStop, Timeline } from "./globe-kit";
 import { USER_SIM_COUNTRIES } from "./globe-style";
 import { makePersonLook } from "./pixel-art";
-import { getWelcomeTrajectory } from "./story-data";
-import type { WelcomeMapLocale } from "./story-data";
+import { getWelcomeTrajectory, WELCOME_TRAJECTORIES } from "./story-data";
+import type { WelcomeAssistantReply, WelcomeMapLocale } from "./story-data";
 
 interface MapAvatarNode extends GlobeStop {
   locale: WelcomeMapLocale;
 }
 
-const WELCOME_LOCALE_BY_COUNTRY: Record<string, WelcomeMapLocale> = {
-  "United States": "en_US",
-  Brazil: "pt_BR",
-  "United Kingdom": "en_GB",
-  France: "fr_FR",
-  Germany: "de_DE",
-  India: "hi_Deva_IN",
-  Singapore: "en_SG",
-  "South Korea": "ko_KR",
-  Japan: "ja_JP",
-};
+const isWelcomeLocale = (locale: string): locale is WelcomeMapLocale =>
+  Object.prototype.hasOwnProperty.call(WELCOME_TRAJECTORIES, locale) && WELCOME_TRAJECTORIES[locale as WelcomeMapLocale].length > 0;
 
-// The User Sim countries on the globe, west to east, derived from USER_SIM_COUNTRIES.
-const MAP_AVATARS: readonly MapAvatarNode[] = USER_SIM_COUNTRIES.map((country) => ({
-  name: country.name,
-  a3: country.a3,
-  lon: country.lon,
-  lat: country.lat,
-  locale: WELCOME_LOCALE_BY_COUNTRY[country.name] ?? "en_US",
-}));
+// The User Sim countries on the globe, west to east, each shown through its first locale that has welcome samples
+// (for India that is hi_Deva_IN, as en_IN has none).
+// Every country must have one: a country without samples fails here rather than showing another country's users.
+const MAP_AVATARS: readonly MapAvatarNode[] = USER_SIM_COUNTRIES.map((country) => {
+  const locale = country.locales.find(isWelcomeLocale);
+  if (!locale) throw new Error(`WelcomePreview: no welcome samples for ${country.name}`);
+  return { name: country.name, a3: country.a3, lon: country.lon, lat: country.lat, locale };
+});
 
 const TOUR_PATH = "/nemo/usersim/getting-started/interactive-tour";
 
@@ -262,6 +253,40 @@ html.light .us-hero-sim {
   font-size: 0.78rem;
   color: var(--us-hs-amsg);
 }
+/* the reply types into a cell that already holds the whole excerpt, invisibly, so the card never grows mid-turn */
+.us-hero-sim__areply {
+  display: grid;
+  margin-top: 0.3rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--us-hs-msg);
+}
+.us-hero-sim__areply > * { grid-area: 1 / 1; }
+/* the full copy underneath is what screen readers get; the typed copy on top is for the eye only */
+.us-hero-sim__afull { color: transparent; }
+.us-hero-sim__atools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+  transition: opacity 0.25s ease;
+}
+.us-hero-sim__atool {
+  font: 600 0.66rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  color: var(--us-hs-msg);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.us-hero-sim__amodel {
+  font: 500 0.62rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--us-hs-faint);
+}
 .us-hero-sim__bar {
   display: flex;
   justify-content: space-between;
@@ -319,7 +344,8 @@ html.light .us-hero-sim {
 }
 @media (prefers-reduced-motion: reduce) {
   .us-hero-sim__card--agent,
-  .us-hero-sim__btr { transition: none; }
+  .us-hero-sim__btr,
+  .us-hero-sim__atools { transition: none; }
 }
 `;
 
@@ -343,6 +369,63 @@ const graphemes = (text: string): string[] => {
   return out;
 };
 
+// The agent card shows the start of the reply: up to `max` characters, cut after a sentence when one ends late
+// enough, else at a word, else anywhere (scripts without spaces). Markdown markers are dropped, since the card shows
+// plain text. A reply with a translation gets less room for each, so the hero keeps about the height of the globe.
+const REPLY_MAX = 150;
+const REPLY_MAX_TRANSLATED = 90;
+const excerptCache = new Map<string, { text: string; cut: boolean }>();
+const excerpt = (raw: string, max: number): { text: string; cut: boolean } => {
+  const key = `${max}\u0000${raw}`;
+  const hit = excerptCache.get(key);
+  if (hit) return hit;
+  const flat = raw
+    .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s?)/gm, "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const chars = graphemes(flat);
+  let out = { text: flat, cut: false };
+  if (chars.length > max) {
+    const head = chars.slice(0, max);
+    const lastIdx = (test: (c: string, i: number) => boolean, from: number) => {
+      for (let i = head.length - 1; i >= from; i -= 1) if (test(head[i], i)) return i;
+      return -1;
+    };
+    // a full stop ends a sentence only before a space, so "2.5 mg", "e.g." and URLs are never cut mid-way
+    const stop = lastIdx((c, i) => /[。！？।]/.test(c) || (/[.!?]/.test(c) && chars[i + 1] === " "), Math.floor(max * 0.4));
+    const space = lastIdx((c) => c === " ", Math.floor(max * 0.6));
+    const end = stop >= 0 ? stop + 1 : space >= 0 ? space : max;
+    out = { text: `${head.slice(0, end).join("").trimEnd()} …`, cut: true };
+  }
+  excerptCache.set(key, out);
+  return out;
+};
+
+// a tool call as one short line: name(key: value, …), long values shortened. Arguments may come as an object or, as
+// in OpenAI-style trajectories, as a JSON string
+const shorten = (text: string, max: number): string => {
+  const cs = Array.from(text);
+  return cs.length > max ? `${cs.slice(0, max - 1).join("")}…` : text;
+};
+const toolCallLabel = (call: NonNullable<WelcomeAssistantReply["toolCalls"]>[number]): string => {
+  let args: unknown = call.arguments ?? {};
+  try {
+    if (typeof args === "string") args = JSON.parse(args);
+    const parts =
+      args && typeof args === "object"
+        ? Object.entries(args)
+            .filter(([, v]) => v !== undefined)
+            .map(([k, v]) => `${k}: ${shorten(JSON.stringify(v) ?? String(v), 28)}`)
+        : [shorten(String(args), 28)];
+    return `${call.name}(${parts.join(", ")})`;
+  } catch {
+    return `${call.name}(…)`;
+  }
+};
+// at most this many tool chips, then "+N", so a busy turn doesn't make the card taller than the globe
+const MAX_TOOL_CHIPS = 2;
+
 const AGENT_STATE = { idle: "", wait: "", read: "READING", think: "THINKING", write: "WRITING" } as const;
 
 export function WelcomePreview() {
@@ -355,14 +438,23 @@ export function WelcomePreview() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const msgRef = useRef<HTMLDivElement | null>(null);
   const trRef = useRef<HTMLDivElement | null>(null);
+  const replyRef = useRef<HTMLSpanElement | null>(null);
+  const replyTrRef = useRef<HTMLDivElement | null>(null);
+  const toolsRef = useRef<HTMLDivElement | null>(null);
   const userStateRef = useRef<HTMLSpanElement | null>(null);
   const faceRef = useRef<HTMLCanvasElement | null>(null);
   const globeRef = useRef<Globe | null>(null);
   // t0 drives what is drawn; nextAt is when auto-play moves on
-  const live = useRef({ active: 0, bump: 0, paused: false, t0: 0, nextAt: Infinity, typed: -1, typing: false, used: MAP_AVATARS.map(() => 0) });
+  const live = useRef({ active: 0, bump: 0, paused: false, t0: 0, nextAt: Infinity, typed: -1, replyTyped: -1, replyOn: false, typing: false, used: MAP_AVATARS.map(() => 0) });
 
   const node = MAP_AVATARS[activeIdx % MAP_AVATARS.length];
   const sample = getWelcomeTrajectory(node.locale, drawBump);
+  const reply = sample.assistantReply;
+  const replyMax = reply?.englishTranslation ? REPLY_MAX_TRANSLATED : REPLY_MAX;
+  // a reply that is only markdown markers flattens to nothing, and is treated as no text
+  const nonEmpty = (e: { text: string; cut: boolean }) => (e.text ? e : null);
+  const replyText = reply?.text ? nonEmpty(excerpt(reply.text, replyMax)) : null;
+  const replyTr = reply?.englishTranslation ? nonEmpty(excerpt(reply.englishTranslation, replyMax)) : null;
 
   // The globe and its animation loop live for the component's lifetime; React state reaches the loop through `live`.
   useEffect(() => {
@@ -419,6 +511,21 @@ export function WelcomePreview() {
         msgRef.current.textContent = chars.slice(0, n).join("");
         if (trRef.current) trRef.current.style.opacity = n > 0 ? "1" : "0";
       }
+      // the agent's reply types into its card while it writes, as the reply travels back on the globe
+      const reply = s.assistantReply;
+      if (reply) {
+        const ka = reduced ? 1 : clamp((tt - TL.reply) / TL.replyDur, 0, 1);
+        const rchars = graphemes(excerpt(reply.text ?? "", reply.englishTranslation ? REPLY_MAX_TRANSLATED : REPLY_MAX).text);
+        const m = Math.round(rchars.length * ka);
+        const on = ka > 0;
+        if (m !== L.replyTyped || on !== L.replyOn) {
+          L.replyTyped = m;
+          L.replyOn = on;
+          if (replyRef.current) replyRef.current.textContent = rchars.slice(0, m).join("");
+          if (toolsRef.current) toolsRef.current.style.opacity = on ? "1" : "0";
+          if (replyTrRef.current) replyTrRef.current.style.opacity = on ? "1" : "0";
+        }
+      }
       const talking = k > 0 && k < 1;
       if (talking !== L.typing && userStateRef.current) {
         L.typing = talking;
@@ -471,9 +578,11 @@ export function WelcomePreview() {
     L.active = activeIdx;
     L.bump = drawBump;
     L.typed = -1;
+    L.replyTyped = -1;
     const reduced = prefersReducedMotion();
     if (msgRef.current && !reduced) msgRef.current.textContent = "";
-    if (trRef.current) trRef.current.style.opacity = reduced ? "1" : "0";
+    if (replyRef.current && !reduced) replyRef.current.textContent = "";
+    for (const el of [trRef.current, replyTrRef.current, toolsRef.current]) if (el) el.style.opacity = reduced ? "1" : "0";
     L.used[activeIdx] = performance.now();
     const globe = globeRef.current;
     // a country near the rim is hard to read (small European countries most of all), so bring it well into view
@@ -500,7 +609,8 @@ export function WelcomePreview() {
           </div>
           <div className="us-hero-sim__title">Test your AI agent on thousands of simulated people</div>
           <div className="us-hero-sim__sub">
-            Census-grounded users from around the world talk to your model. Click a country on the globe to hear from someone there.
+            Census-grounded users from around the world talk to your model, and a judge grades each conversation. Click a country on the globe to
+            hear from someone there.
           </div>
         </div>
         <div className="us-hero-sim__legend">
@@ -561,11 +671,49 @@ export function WelcomePreview() {
                 A
               </span>
               <span>Your agent</span>
+              {reply && (
+                <span className="us-hero-sim__amodel" title={`An example reply from ${reply.model}${replyText?.cut || replyTr?.cut ? ", shortened for this card" : ""}`}>
+                  e.g. {reply.model}
+                </span>
+              )}
               <span className="us-hero-sim__state" style={{ color: "#f87171" }}>
                 {agentState}
               </span>
             </div>
-            <div className="us-hero-sim__amsg">The model under test answers; a judge grades the conversation when it ends.</div>
+            {reply ? (
+              <>
+                {reply.toolCalls && reply.toolCalls.length > 0 && (
+                  <div className="us-hero-sim__atools" ref={toolsRef}>
+                    {reply.toolCalls.slice(0, MAX_TOOL_CHIPS).map((call, i) => {
+                      const label = toolCallLabel(call);
+                      return (
+                        <code key={i} className="us-hero-sim__atool" title={label}>
+                          {label}
+                        </code>
+                      );
+                    })}
+                    {reply.toolCalls.length > MAX_TOOL_CHIPS && (
+                      <code className="us-hero-sim__atool">+{reply.toolCalls.length - MAX_TOOL_CHIPS} more</code>
+                    )}
+                  </div>
+                )}
+                {replyText && (
+                  <div className="us-hero-sim__areply">
+                    <span className="us-hero-sim__afull">{replyText.text}</span>
+                    <span ref={replyRef} aria-hidden="true">
+                      {replyText.text}
+                    </span>
+                  </div>
+                )}
+                {replyTr && (
+                  <div className="us-hero-sim__btr" ref={replyTrRef}>
+                    English translation: {replyTr.text}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="us-hero-sim__amsg">The model under test answers here.</div>
+            )}
           </div>
         </div>
       </div>
