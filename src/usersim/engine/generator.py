@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import time
@@ -125,11 +126,13 @@ class ConversationSimulatorGenerator(
         """Run one row with the configured asset root installed for its duration.
 
         The root is scoped to the row rather than to the process, so a row that
-        sets one cannot change how any later row resolves its banks.
+        sets one cannot change how any later row resolves its banks. The row is
+        copied first and the copy returned, so the caller's row comes back as it
+        went in and can be run again, under another setup say.
         """
         token = set_runtime_assets_dir(self.config.assets_dir)
         try:
-            return await self._generate_row(data)
+            return await self._generate_row(copy.deepcopy(data))
         finally:
             reset_runtime_assets_dir(token)
 
@@ -145,6 +148,10 @@ class ConversationSimulatorGenerator(
                         "  |-- summary_model not found in model registry, falling back to user_model for summaries"
                     )
                     models[alias] = self.get_model(MODEL_USER)
+                elif alias == MODEL_API_RESPONSE:
+                    # Only a probe that simulates tool responses calls it. Without
+                    # it, such a probe's row is aborted, naming the alias.
+                    logger.debug("  |-- api_response_model not in the model registry; probes run without it")
                 else:
                     raise
 

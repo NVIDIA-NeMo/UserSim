@@ -57,6 +57,7 @@ __all__ = [
     "replays_assistant_reasoning",
     "run_subroot",
     "simulate_episode_inputs",
+    "trajectory_frame",
     "write_partitioned_dataset",
 ]
 
@@ -164,6 +165,67 @@ def simulate_episode_inputs(
         out=out,
         models_path=path,
         skip_existing=skip_existing,
+    )
+
+
+def trajectory_frame(rows: Sequence[Mapping[str, Any]]):
+    """The rows a host ran, saved as ``simulate_episode_inputs`` saves them, for ``write_partitioned_dataset``.
+
+    ``rows`` are what ``ConversationSimulatorGenerator.agenerate`` or
+    ``ProbeEpisodeRuntime.finalize`` returned. ``usersim_config``, the full
+    ``persona`` and the stored-episode column are left out, as a run leaves
+    them out of its trajectories. The columns the simulator writes (the core
+    columns, the configured column and the ``output_columns`` of the probes the
+    row's ``usersim_config`` names, or of every registered probe for a row
+    without one) keep their values as they are, so a probe's list
+    columns stay lists. Any other column came with the stored row, and is
+    saved as JSON text when its values are not all of one plain type (``str``,
+    ``bool``, ``float``, or an ``int`` within 64 bits), as
+    ``simulate_episode_inputs`` saves a stored column: Parquet cannot hold an
+    empty mapping or a mix of types. Rows read back from Parquet may hold numpy
+    values; they are taken as plain Python, as ``simulate_episode_inputs``
+    takes them. Returns a pandas ``DataFrame``; the rows themselves are not
+    changed.
+    """
+    import json
+
+    import pandas as pd
+
+    from usersim.cli._inputs import _json_columns, _plain
+    from usersim.engine.core.columns import CORE_RESULT_COLUMNS
+    from usersim.engine.core.episode_input import EPISODE_INPUT_COLUMN
+    from usersim.engine.core.probes import declared_output_columns
+
+    # A row's usersim_config names the probes of its run, as a run declares
+    # their columns; a row without one does not say, so every registered
+    # probe's columns count for it.
+    # Plain Python first, as a run of stored rows takes them: a row read back
+    # from Parquet holds numpy arrays and scalars.
+    rows = [_plain(dict(row)) for row in rows]
+    written = set(CORE_RESULT_COLUMNS)
+    seen: set[tuple[str, ...] | None] = set()
+    for row in rows:
+        config = row.get("usersim_config")
+        probes = None
+        if isinstance(config, Mapping):
+            if isinstance(config.get("name"), str):
+                written.add(config["name"])
+            probes = tuple(sorted(config.get("probes") or ())) or None
+        if probes not in seen:
+            seen.add(probes)
+            written.update(declared_output_columns(probes))
+    left_out = {"usersim_config", "persona", EPISODE_INPUT_COLUMN}
+    kept = [{key: value for key, value in row.items() if key not in left_out} for row in rows]
+    as_json = _json_columns([{key: value for key, value in row.items() if key not in written} for row in kept])
+    columns = list(dict.fromkeys(key for row in kept for key in row))
+
+    def saved(column: str, value: Any) -> Any:
+        return json.dumps(value, ensure_ascii=False) if column in as_json and value is not None else value
+
+    # Object columns keep each value as it is: an int column with a missing
+    # value is not turned into floats.
+    return pd.DataFrame(
+        {column: pd.Series([saved(column, row.get(column)) for row in kept], dtype=object) for column in columns}
     )
 
 
