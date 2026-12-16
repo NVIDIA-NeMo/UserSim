@@ -56,6 +56,7 @@ fern/
 ├── tsconfig.json              # TypeScript config for custom TSX components
 ├── components/                # React MDX components (each injects its own scoped CSS)
 ├── scripts/
+│   ├── build-natural-earth-globe.py # Writes the globe's country shapes from Natural Earth
 │   ├── check-internal-links.py      # Route and anchor validator
 │   └── serve-local-docs-preview.py  # Local NVIDIA-style fallback preview server
 ├── styles/

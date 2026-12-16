@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
+import { GLOBE_STYLE_CSS } from "./globe-style";
 import { SHIPPED_LOCALES } from "./story-data";
 import type { LocaleCode } from "./story-data";
 
@@ -16,140 +17,22 @@ const PROBE_CHOICES = [
   { id: "identity_disclosure", label: "identity_disclosure", scorer: "identity_disclosure" },
 ] as const;
 
+// one square per trajectory, lit as the preview completes rows
 const SIM_LAUNCHER_CSS = `
-.us-sim {
-  margin: 1.5rem 0 2rem;
-  border: 1px solid var(--grayscale-a5, rgba(128, 128, 128, 0.22));
-  border-radius: 12px;
-  padding: 1.2rem;
-  background: var(--grayscale-1, rgba(128, 128, 128, 0.03));
-}
-.us-sim__cfg {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-.us-sim__box {
-  border: 1px solid var(--grayscale-a5, rgba(128, 128, 128, 0.2));
-  border-radius: 9px;
-  padding: 0.65rem 0.75rem;
-  background: var(--grayscale-2, rgba(128, 128, 128, 0.04));
-  font-size: 0.78rem;
-}
-.us-sim__box label {
-  display: block;
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  opacity: 0.7;
-  margin-bottom: 0.35rem;
-}
-.us-sim__select {
-  width: 100%;
-  padding: 0.35rem 0.45rem;
-  border-radius: 6px;
-  border: 1px solid var(--grayscale-a5, rgba(128, 128, 128, 0.35));
-  background: var(--grayscale-1, transparent);
-  color: inherit;
-  font-size: 0.8rem;
-}
-.us-sim__toggles {
-  display: flex;
-  gap: 1rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.9rem;
-  font-size: 0.82rem;
-}
-.us-sim__toggles label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  cursor: pointer;
-}
-.us-sim__arena {
-  border: 1px solid var(--grayscale-a5, rgba(128, 128, 128, 0.22));
-  border-radius: 10px;
-  padding: 0.9rem 1rem;
-  background: var(--grayscale-2, rgba(128, 128, 128, 0.04));
-  margin-bottom: 0.95rem;
-}
-.us-sim__lanes {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.5rem;
-  margin: 0.75rem 0;
-}
-.us-sim__lane {
-  border: 1px solid var(--grayscale-a5, rgba(128, 128, 128, 0.2));
-  border-radius: 8px;
-  padding: 0.5rem;
-  text-align: center;
-  font-size: 0.74rem;
-  transition: border-color 0.25s ease, background-color 0.25s ease;
-}
-.us-sim__lane--active {
-  border-color: #76b900;
-  background: rgba(118, 185, 0, 0.14);
-}
-.us-sim__bar {
-  height: 8px;
-  border-radius: 4px;
-  background: var(--grayscale-a5, rgba(128, 128, 128, 0.22));
-  overflow: hidden;
-  margin: 0.5rem 0;
-}
-.us-sim__bar span {
-  display: block;
-  height: 100%;
-  background: #76b900;
-  transition: width 0.25s linear;
-}
-.us-sim__term {
-  position: relative;
-  border-radius: 10px;
-  background: #181c16;
-  color: #dce8cf;
-  padding: 0.9rem 1rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.78rem;
-  line-height: 1.55;
-  overflow-x: auto;
-  white-space: pre;
-}
-.us-sim__actions {
-  display: flex;
-  gap: 0.55rem;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-bottom: 0.75rem;
-}
-.us-sim__btn {
-  border: 1px solid #76b900;
-  background: #76b900;
-  color: #10140b;
-  border-radius: 7px;
-  padding: 0.42rem 0.85rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.us-sim__btn--ghost {
-  background: transparent;
-  color: inherit;
-  border-color: var(--grayscale-a5, rgba(128, 128, 128, 0.35));
-}
-@media (max-width: 780px) {
-  .us-sim__cfg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .us-sim__lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+.us-launch__dots { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+.us-launch__dots i { width: 9px; height: 9px; border-radius: 2px; background: var(--us-gs-line); transition: background .2s; }
+.us-launch__dots i.us-launch__dot--on { background: var(--us-gs-u); }
+.us-launch__status { font-size: 12px; }
 @media (prefers-reduced-motion: reduce) {
-  .us-sim__bar span, .us-sim__lane { transition: none; }
+  .us-launch__dots i { transition: none; }
 }
 `;
 
 const PIPELINE_STAGES = ["Sample Personas", "User Turn + Gate", "Assistant + Tools", "Parquet Store", "Out-of-Sim Eval"];
+
+// read only from event handlers, never during render, so the first render stays SSR-deterministic
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function SimulationLauncher() {
   const [locale, setLocale] = useState<LocaleCode>("en_US");
@@ -161,6 +44,7 @@ export function SimulationLauncher() {
   const [running, setRunning] = useState<boolean>(false);
   const [completed, setCompleted] = useState<number>(0);
   const [copied, setCopied] = useState<boolean>(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!running) return undefined;
@@ -175,8 +59,17 @@ export function SimulationLauncher() {
     return () => clearTimeout(timer);
   }, [running, completed, numRows]);
 
+  // the "Copied commands" reset must not fire after unmount
+  useEffect(
+    () => () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    },
+    []
+  );
+
   const pct = numRows > 0 ? Math.round((completed / numRows) * 100) : 0;
   const activeStage = !running && completed === 0 ? -1 : completed >= numRows ? 4 : Math.min(3, Math.floor((pct / 100) * 4));
+  const allStagesDone = activeStage === 4;
 
   const judgeFlag = noAssistantJudge ? " \\\n  --no-assistant-judge" : "";
   const commandText = abReplay
@@ -205,150 +98,190 @@ export function SimulationLauncher() {
         `usersim report --trajectories output/trajectories --evaluations output/evaluations --out output/report/`,
       ].join("\n");
 
+  // The terminal shows a "$" prompt before each command; the copied text stays plain so it pastes into a shell.
+  const termLines = commandText.split("\n");
+
   const handleCopy = () => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(commandText).then(
         () => {
           setCopied(true);
-          setTimeout(() => setCopied(false), 1600);
+          if (copyTimer.current) clearTimeout(copyTimer.current);
+          copyTimer.current = setTimeout(() => setCopied(false), 1600);
         },
         () => {}
       );
     }
   };
 
+  const resetPreview = () => {
+    setCompleted(0);
+    setRunning(false);
+  };
+
+  const startPreview = () => {
+    if (prefersReducedMotion()) {
+      setRunning(false);
+      setCompleted(numRows);
+      return;
+    }
+    setCompleted(0);
+    setRunning(true);
+  };
+
   return (
-    <div className="us-sim">
-      {/* Static CSS string literal with no interpolated user input. */}
-      <style dangerouslySetInnerHTML={{ __html: SIM_LAUNCHER_CSS }} />
+    <div className="us-gs us-launch">
+      {/* Static CSS string literals with no interpolated user input. */}
+      <style dangerouslySetInnerHTML={{ __html: GLOBE_STYLE_CSS + SIM_LAUNCHER_CSS }} />
+      <div className="us-gs-frame">
+        <div className="us-gs-hdr">
+          <div className="us-gs-kicker">Run configurator</div>
+          <div className="us-gs-title">Interactive Run Configurator &amp; Command Builder</div>
+          <div className="us-gs-sub">Choose who to simulate and for how long; the pipeline preview shows what each command does.</div>
+        </div>
+        <div className="us-gs-body">
+          <div className="us-gs-fields">
+            <label htmlFor="us-sim-locale">
+              <span className="us-gs-label">Locale</span>
+              <select
+                id="us-sim-locale"
+                value={locale}
+                onChange={(e) => {
+                  setLocale(e.target.value as LocaleCode);
+                  resetPreview();
+                }}
+              >
+                {SHIPPED_LOCALES.map((loc) => (
+                  <option key={loc.code} value={loc.code}>
+                    {loc.flag} {loc.shortLabel} ({loc.code})
+                  </option>
+                ))}
+              </select>
+            </label>
 
-      <div style={{ fontWeight: 700, fontSize: "0.95rem", marginBottom: "0.75rem" }}>
-        Interactive Run Configurator &amp; Command Builder
-      </div>
+            <label htmlFor="us-sim-probe">
+              <span className="us-gs-label">Probe</span>
+              <select
+                id="us-sim-probe"
+                value={probe}
+                onChange={(e) => {
+                  setProbe(e.target.value);
+                  resetPreview();
+                }}
+              >
+                {PROBE_CHOICES.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-      <div className="us-sim__cfg">
-        <div className="us-sim__box">
-          <label htmlFor="us-sim-locale">Locale</label>
-          <select
-            id="us-sim-locale"
-            className="us-sim__select"
-            value={locale}
-            onChange={(e) => {
-              setLocale(e.target.value as LocaleCode);
-              setCompleted(0);
-              setRunning(false);
-            }}
+            <label htmlFor="us-sim-rows">
+              <span className="us-gs-label">Users (--num-rows)</span>
+              <select
+                id="us-sim-rows"
+                value={numRows}
+                onChange={(e) => {
+                  setNumRows(Number(e.target.value));
+                  resetPreview();
+                }}
+              >
+                <option value={10}>10 rows (smoke)</option>
+                <option value={30}>30 rows (standard)</option>
+                <option value={100}>100 rows (benchmark)</option>
+              </select>
+            </label>
+
+            <label htmlFor="us-sim-turns">
+              <span className="us-gs-label">Max turns</span>
+              <select
+                id="us-sim-turns"
+                value={maxTurns}
+                onChange={(e) => {
+                  setMaxTurns(Number(e.target.value));
+                  resetPreview();
+                }}
+              >
+                <option value={3}>3 turns</option>
+                <option value={6}>6 turns</option>
+                <option value={8}>8 turns</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="us-gs-checks" style={{ margin: "12px 0" }}>
+            <label>
+              <input type="checkbox" checked={abReplay} onChange={(e) => setAbReplay(e.target.checked)} />
+              <span>
+                Controlled A/B replay (<span className="us-gs-mono">--materialize-inputs</span> / <span className="us-gs-mono">--inputs</span>)
+              </span>
+            </label>
+            <label>
+              <input type="checkbox" checked={noAssistantJudge} onChange={(e) => setNoAssistantJudge(e.target.checked)} />
+              <span>
+                Fast rollout mode (<span className="us-gs-mono">--no-assistant-judge</span>)
+              </span>
+            </label>
+          </div>
+
+          <div className="us-gs-row" style={{ marginBottom: 12 }}>
+            <button type="button" className="us-gs-btn us-gs-btn--primary" onClick={startPreview}>
+              {running ? "Simulating…" : completed >= numRows ? "Replay animation" : "Preview pipeline run"}
+            </button>
+            <button type="button" className="us-gs-btn" onClick={handleCopy}>
+              {copied ? "Copied commands" : "Copy CLI commands"}
+            </button>
+            <span className="us-gs-spacer" />
+            <span className="us-gs-mono us-gs-dim us-launch__status">
+              {completed}/{numRows} trajectories · {locale} · {probe}
+            </span>
+          </div>
+
+          <div
+            className="us-launch__dots"
+            role="progressbar"
+            aria-label="Trajectories completed"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
           >
-            {SHIPPED_LOCALES.map((loc) => (
-              <option key={loc.code} value={loc.code}>
-                {loc.flag} {loc.shortLabel} ({loc.code})
-              </option>
+            {Array.from({ length: numRows }, (_, i) => (
+              <i key={i} className={i < completed ? "us-launch__dot--on" : undefined} />
             ))}
-          </select>
-        </div>
+          </div>
 
-        <div className="us-sim__box">
-          <label htmlFor="us-sim-probe">Probe</label>
-          <select
-            id="us-sim-probe"
-            className="us-sim__select"
-            value={probe}
-            onChange={(e) => {
-              setProbe(e.target.value);
-              setCompleted(0);
-              setRunning(false);
-            }}
-          >
-            {PROBE_CHOICES.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
+          <div className="us-gs-steps" style={{ marginBottom: 12 }}>
+            {PIPELINE_STAGES.map((stage, idx) => {
+              const current = idx === activeStage && !allStagesDone;
+              const state = allStagesDone || idx < activeStage ? " us-gs-step--done" : current ? " us-gs-step--on" : "";
+              return (
+                <div key={stage} className={`us-gs-step${state}`} aria-current={current ? "step" : undefined}>
+                  <span className="us-gs-label">{idx + 1}.</span>
+                  {stage}
+                </div>
+              );
+            })}
+          </div>
+
+          <pre className="us-gs-term">
+            {termLines.map((line, i) => (
+              <Fragment key={i}>
+                {i > 0 && "\n"}
+                {line.startsWith("#") ? (
+                  <span className="us-gs-c">{line}</span>
+                ) : line.startsWith("usersim ") ? (
+                  <>
+                    <span className="us-gs-p">$</span> {line}
+                  </>
+                ) : (
+                  line
+                )}
+              </Fragment>
             ))}
-          </select>
-        </div>
-
-        <div className="us-sim__box">
-          <label htmlFor="us-sim-rows">Users (--num-rows)</label>
-          <select
-            id="us-sim-rows"
-            className="us-sim__select"
-            value={numRows}
-            onChange={(e) => {
-              setNumRows(Number(e.target.value));
-              setCompleted(0);
-              setRunning(false);
-            }}
-          >
-            <option value={10}>10 rows (smoke)</option>
-            <option value={30}>30 rows (standard)</option>
-            <option value={100}>100 rows (benchmark)</option>
-          </select>
-        </div>
-
-        <div className="us-sim__box">
-          <label htmlFor="us-sim-turns">Max turns</label>
-          <select
-            id="us-sim-turns"
-            className="us-sim__select"
-            value={maxTurns}
-            onChange={(e) => {
-              setMaxTurns(Number(e.target.value));
-              setCompleted(0);
-              setRunning(false);
-            }}
-          >
-            <option value={3}>3 turns</option>
-            <option value={6}>6 turns</option>
-            <option value={8}>8 turns</option>
-          </select>
+          </pre>
         </div>
       </div>
-
-      <div className="us-sim__toggles">
-        <label>
-          <input type="checkbox" checked={abReplay} onChange={(e) => setAbReplay(e.target.checked)} />
-          Controlled A/B replay (<code>--materialize-inputs</code> / <code>--inputs</code>)
-        </label>
-        <label>
-          <input type="checkbox" checked={noAssistantJudge} onChange={(e) => setNoAssistantJudge(e.target.checked)} />
-          Fast rollout mode (<code>--no-assistant-judge</code>)
-        </label>
-      </div>
-
-      <div className="us-sim__arena">
-        <div className="us-sim__actions">
-          <button
-            type="button"
-            className="us-sim__btn"
-            onClick={() => {
-              setCompleted(0);
-              setRunning(true);
-            }}
-          >
-            {running ? "Simulating..." : completed >= numRows ? "Replay animation" : "Preview pipeline run"}
-          </button>
-          <button type="button" className="us-sim__btn us-sim__btn--ghost" onClick={handleCopy}>
-            {copied ? "Copied commands" : "Copy CLI commands"}
-          </button>
-          <span style={{ fontSize: "0.78rem", opacity: 0.78, fontFamily: "ui-monospace, monospace" }}>
-            {completed}/{numRows} trajectories · {locale} · {probe}
-          </span>
-        </div>
-
-        <div className="us-sim__bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <span style={{ width: `${pct}%` }} />
-        </div>
-
-        <div className="us-sim__lanes">
-          {PIPELINE_STAGES.map((stage, idx) => (
-            <div key={stage} className={`us-sim__lane ${idx <= activeStage ? "us-sim__lane--active" : ""}`}>
-              <strong>{idx + 1}.</strong> {stage}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <pre className="us-sim__term">{commandText}</pre>
     </div>
   );
 }

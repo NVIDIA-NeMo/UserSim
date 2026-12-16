@@ -3,49 +3,84 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import {
-  assistantSprite,
-  blitSprite,
-  getDotWorldGrid,
-  makePersonLook,
-  personSprite,
-  projectGeoToMap,
-} from "./pixel-art";
+import { clamp, createGlobe, drawAgent, drawFlow, drawPerson, phaseAt, prefersReducedMotion } from "./globe-kit";
+import type { Globe, GlobeStop, Timeline } from "./globe-kit";
+import { makePersonLook } from "./pixel-art";
 import { getWelcomeTrajectory } from "./story-data";
 import type { WelcomeMapLocale } from "./story-data";
 
-interface MapAvatarNode {
+interface MapAvatarNode extends GlobeStop {
   locale: WelcomeMapLocale;
-  lon: number;
-  lat: number;
 }
 
-// Clickable avatars placed across the highlighted User Sim regions (natural geography)
+// The User Sim countries on the globe, west to east. a3 is the Natural Earth country code; Singapore is too small
+// for the 1:110m shapes, so it is drawn as a pin only.
 const MAP_AVATARS: readonly MapAvatarNode[] = [
-  { locale: "en_US", lon: -99, lat: 39 },
-  { locale: "pt_BR", lon: -50, lat: -13 },
-  { locale: "en_GB", lon: -3, lat: 54 },
-  { locale: "fr_FR", lon: 2, lat: 46 },
-  { locale: "de_DE", lon: 11, lat: 51 },
-  { locale: "hi_Deva_IN", lon: 79, lat: 22 },
-  { locale: "en_SG", lon: 104, lat: 2 },
-  { locale: "ko_KR", lon: 127.5, lat: 36.5 },
-  { locale: "ja_JP", lon: 139, lat: 36 },
+  { locale: "en_US", name: "United States", a3: "USA", lon: -99, lat: 39 },
+  { locale: "pt_BR", name: "Brazil", a3: "BRA", lon: -50, lat: -13 },
+  { locale: "en_GB", name: "United Kingdom", a3: "GBR", lon: -3, lat: 54 },
+  { locale: "fr_FR", name: "France", a3: "FRA", lon: 2, lat: 46 },
+  { locale: "de_DE", name: "Germany", a3: "DEU", lon: 11, lat: 51 },
+  { locale: "hi_Deva_IN", name: "India", a3: "IND", lon: 79, lat: 22 },
+  { locale: "en_SG", name: "Singapore", a3: null, lon: 103.8, lat: 1.35 },
+  { locale: "ko_KR", name: "South Korea", a3: "KOR", lon: 127.5, lat: 36.5 },
+  { locale: "ja_JP", name: "Japan", a3: "JPN", lon: 139, lat: 36 },
 ];
 
 const TOUR_PATH = "/nemo/usersim/getting-started/interactive-tour";
+
+// One user's turn, in ms: they type, the message travels to the agent, the agent reads, thinks and replies
+const TL: Timeline & { end: number } = { say: 700, sayDur: 1700, fly: 2600, flyDur: 650, reply: 3700, replyDur: 1800, end: 7600 };
+// with reduced motion, how long auto-play shows each user before moving on
+const REDUCED_DWELL_MS = 4600;
 
 const WELCOME_PREVIEW_CSS = `
 .us-hero-sim {
   margin: 1.5rem 0 2rem;
   border-radius: 14px;
-  border: 1px solid rgba(118, 185, 0, 0.35);
-  background: radial-gradient(120% 90% at 50% 10%, #142234 0%, #0b111a 60%, #070b11 100%);
-  color: #eef4ea;
+  --us-hs-bg: radial-gradient(120% 90% at 30% 20%, #142234 0%, #0b111a 60%, #070b11 100%);
+  --us-hs-frame: rgba(118, 185, 0, 0.35);
+  --us-hs-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  --us-hs-ink: #eef4ea;
+  --us-hs-title: #ffffff;
+  --us-hs-msg: #f3f7ef;
+  --us-hs-amsg: #c7d3e0;
+  --us-hs-dim: #a9b8cc;
+  --us-hs-hint: #8ea1b8;
+  --us-hs-faint: #6f8297;
+  --us-hs-accent: #9be024;
+  --us-hs-pill-ink: #d6f5a3;
+  --us-hs-card: rgba(11, 17, 24, 0.82);
+  --us-hs-bar: rgba(7, 11, 17, 0.65);
+  --us-hs-line: rgba(148, 163, 184, 0.16);
+  --us-hs-btn: rgba(255, 255, 255, 0.06);
+  --us-hs-btn-line: rgba(148, 163, 184, 0.32);
+  border: 1px solid var(--us-hs-frame);
+  background: var(--us-hs-bg);
+  color: var(--us-hs-ink);
   overflow: hidden;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--us-hs-shadow);
+}
+html.light .us-hero-sim {
+  --us-hs-bg: radial-gradient(120% 90% at 30% 20%, #ffffff 0%, #f6f8f3 60%, #eef1ea 100%);
+  --us-hs-frame: rgba(118, 185, 0, 0.75);
+  --us-hs-shadow: 0 0 0 4px rgba(118, 185, 0, 0.08), 0 12px 32px rgba(20, 40, 30, 0.1);
+  --us-hs-ink: #14201a;
+  --us-hs-title: #14201a;
+  --us-hs-msg: #14201a;
+  --us-hs-amsg: #3d4a43;
+  --us-hs-dim: #56635c;
+  --us-hs-hint: #6d7972;
+  --us-hs-faint: #6d7972;
+  --us-hs-accent: #3f8a00;
+  --us-hs-pill-ink: #2f6a00;
+  --us-hs-card: #ffffff;
+  --us-hs-bar: #f6f8f3;
+  --us-hs-line: rgba(20, 40, 30, 0.12);
+  --us-hs-btn: #ffffff;
+  --us-hs-btn-line: rgba(20, 40, 30, 0.2);
 }
 .us-hero-sim__hdr {
   display: flex;
@@ -63,7 +98,7 @@ const WELCOME_PREVIEW_CSS = `
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #9be024;
+  color: var(--us-hs-accent);
 }
 .us-hero-sim__kicker i {
   width: 9px;
@@ -76,12 +111,12 @@ const WELCOME_PREVIEW_CSS = `
   font-size: 1.25rem;
   font-weight: 800;
   line-height: 1.2;
-  color: #ffffff;
+  color: var(--us-hs-title);
   margin-top: 0.2rem;
 }
 .us-hero-sim__sub {
   font-size: 0.82rem;
-  color: #a9b8cc;
+  color: var(--us-hs-dim);
   margin-top: 0.2rem;
 }
 .us-hero-sim__legend {
@@ -90,66 +125,114 @@ const WELCOME_PREVIEW_CSS = `
   align-items: flex-end;
   gap: 0.22rem;
   font-size: 0.72rem;
-  color: #a9b8cc;
+  color: var(--us-hs-dim);
 }
 .us-hero-sim__legend-row {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
 }
-.us-hero-sim__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+.us-hero-sim__line {
+  width: 14px;
+  height: 0;
+  border-top: 2px solid #76b900;
   display: inline-block;
+}
+.us-hero-sim__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: center;
 }
 .us-hero-sim__stage {
   position: relative;
-  width: 100%;
+  min-width: 0;
 }
 .us-hero-sim__canvas {
   display: block;
   width: 100%;
-  height: 390px;
-  cursor: pointer;
+  height: 430px;
+  cursor: grab;
+  touch-action: pan-y;
 }
-.us-hero-sim__bubble {
+.us-hero-sim__canvas:active { cursor: grabbing; }
+.us-hero-sim__canvas:focus-visible { outline: 2px solid #76b900; outline-offset: -2px; }
+.us-hero-sim__hint {
+  font-size: 0.72rem;
+  color: var(--us-hs-hint);
+}
+.us-hero-sim__stage .us-hero-sim__hint {
   position: absolute;
-  max-width: 335px;
-  min-width: 220px;
-  border-radius: 10px;
-  border: 1.5px solid #76b900;
-  background: rgba(11, 17, 24, 0.94);
-  backdrop-filter: blur(6px);
-  padding: 0.6rem 0.75rem;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-  pointer-events: auto;
-  transition: left 0.35s ease, top 0.35s ease;
+  left: 1.25rem;
+  bottom: 0.6rem;
+  pointer-events: none;
 }
+.us-hero-sim__panel {
+  padding: 0.5rem 1.25rem 1rem 0.25rem;
+  min-width: 0;
+}
+.us-hero-sim__card {
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-left: 3px solid #38bdf8;
+  background: var(--us-hs-card);
+  padding: 0.65rem 0.8rem;
+}
+.us-hero-sim__card--agent {
+  margin-top: 0.55rem;
+  border-color: rgba(248, 113, 113, 0.35);
+  border-left-color: #f87171;
+  transition: opacity 0.25s ease;
+}
+.us-hero-sim__card--wait { opacity: 0.45; }
 .us-hero-sim__bhead {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   font-size: 0.72rem;
   font-weight: 700;
-  color: #9be024;
+  color: var(--us-hs-accent);
   margin-bottom: 0.25rem;
+}
+.us-hero-sim__badge {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: inline-grid;
+  place-items: center;
+  font: 800 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #0b1220;
+  flex: none;
+}
+.us-hero-sim__state {
+  margin-left: auto;
+  font: 700 0.62rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
+}
+.us-hero-sim__who {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+.us-hero-sim__face {
+  width: 46px;
+  height: 46px;
+  flex: none;
 }
 .us-hero-sim__bwho {
   font-size: 0.73rem;
-  color: #a9b8cc;
-  margin-bottom: 0.35rem;
+  color: var(--us-hs-dim);
 }
 .us-hero-sim__bmsg {
-  font-size: 0.82rem;
-  line-height: 1.4;
-  color: #f3f7ef;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--us-hs-msg);
+  min-height: 2.9em;
 }
 .us-hero-sim__btr {
   margin-top: 0.3rem;
   font-size: 0.72rem;
-  color: #9eb0c4;
+  color: var(--us-hs-dim);
   font-style: italic;
 }
 .us-hero-sim__bpills {
@@ -164,7 +247,11 @@ const WELCOME_PREVIEW_CSS = `
   border-radius: 999px;
   background: rgba(118, 185, 0, 0.16);
   border: 1px solid rgba(118, 185, 0, 0.42);
-  color: #d6f5a3;
+  color: var(--us-hs-pill-ink);
+}
+.us-hero-sim__amsg {
+  font-size: 0.78rem;
+  color: var(--us-hs-amsg);
 }
 .us-hero-sim__bar {
   display: flex;
@@ -173,8 +260,8 @@ const WELCOME_PREVIEW_CSS = `
   gap: 0.65rem;
   flex-wrap: wrap;
   padding: 0.7rem 1.25rem 0.9rem;
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
-  background: rgba(7, 11, 17, 0.65);
+  border-top: 1px solid var(--us-hs-line);
+  background: var(--us-hs-bar);
 }
 .us-hero-sim__ctrls {
   display: flex;
@@ -183,9 +270,9 @@ const WELCOME_PREVIEW_CSS = `
   flex-wrap: wrap;
 }
 .us-hero-sim__btn {
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  background: rgba(255, 255, 255, 0.06);
-  color: #eef4ea;
+  border: 1px solid var(--us-hs-btn-line);
+  background: var(--us-hs-btn);
+  color: var(--us-hs-ink);
   border-radius: 7px;
   padding: 0.35rem 0.72rem;
   font-size: 0.77rem;
@@ -208,226 +295,184 @@ const WELCOME_PREVIEW_CSS = `
   background: #89d108;
   color: #0e1409;
 }
-.us-hero-sim__hint {
-  font-size: 0.74rem;
-  color: #8ea1b8;
+.us-hero-sim__credit {
+  display: block;
+  padding: 0 1.25rem 0.7rem;
+  font-size: 0.66rem;
+  color: var(--us-hs-faint);
+  background: var(--us-hs-bar);
 }
-@media (max-width: 720px) {
-  .us-hero-sim__canvas { height: 290px; }
-  .us-hero-sim__bubble {
-    position: static;
-    max-width: none;
-    margin: 0 0.9rem 0.85rem;
-  }
+@media (max-width: 820px) {
+  .us-hero-sim__body { grid-template-columns: 1fr; }
+  .us-hero-sim__canvas { height: 320px; }
+  .us-hero-sim__panel { padding: 0 1rem 0.9rem; }
   .us-hero-sim__legend { align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .us-hero-sim__bubble { transition: none; }
+  .us-hero-sim__card--agent { transition: none; }
 }
 `;
 
-interface AvatarHit {
-  x: number;
-  y: number;
-  r: number;
-  idx: number;
-}
+// leave room round the globe for the agent's orbit and its labels
+const layout = (w: number, h: number) => {
+  const gap = 36;
+  return { R: Math.max(60, Math.min(w / 2 - gap - 30, h / 2 - gap - 40)), cx: w / 2, cy: h / 2 + 4, gap, agentMinY: 58 };
+};
+
+// useLayoutEffect warns under SSR; the effect only matters in the browser
+const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+// split into user-perceived characters, so a script like Devanagari never shows half a conjunct while typing
+const graphemeCache = new Map<string, string[]>();
+const graphemes = (text: string): string[] => {
+  const hit = graphemeCache.get(text);
+  if (hit) return hit;
+  const Seg = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: string }) => { segment: (t: string) => Iterable<{ segment: string }> } }).Segmenter;
+  const out = Seg ? Array.from(new Seg(undefined, { granularity: "grapheme" }).segment(text), (x) => x.segment) : Array.from(text);
+  graphemeCache.set(text, out);
+  return out;
+};
+
+const AGENT_STATE = { idle: "", wait: "", read: "READING", think: "THINKING", write: "WRITING" } as const;
 
 export function WelcomePreview() {
   const [activeIdx, setActiveIdx] = useState(0);
   const [drawBump, setDrawBump] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [agentState, setAgentState] = useState("");
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const hitsRef = useRef<AvatarHit[]>([]);
+  const msgRef = useRef<HTMLDivElement | null>(null);
+  const userStateRef = useRef<HTMLSpanElement | null>(null);
+  const faceRef = useRef<HTMLCanvasElement | null>(null);
+  const globeRef = useRef<Globe | null>(null);
+  // t0 drives what is drawn; nextAt is when auto-play moves on
+  const live = useRef({ active: 0, bump: 0, paused: false, t0: 0, nextAt: Infinity, typed: -1, typing: false, used: MAP_AVATARS.map(() => 0) });
 
   const node = MAP_AVATARS[activeIdx % MAP_AVATARS.length];
   const sample = getWelcomeTrajectory(node.locale, drawBump);
 
-  // Auto-cycle active speaking user across regions unless paused
+  // The globe and its animation loop live for the component's lifetime; React state reaches the loop through `live`.
   useEffect(() => {
-    if (paused) return undefined;
-    const id = setInterval(() => {
-      setActiveIdx((i) => (i + 1) % MAP_AVATARS.length);
-    }, 4600);
-    return () => clearInterval(id);
-  }, [paused]);
-
-  // Animated dotted world map + avatars + curved data streams -> center agent
-  useEffect(() => {
-    let rafId = 0;
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    const avatarLooks = MAP_AVATARS.map((item) => {
-      const s = getWelcomeTrajectory(item.locale, drawBump);
-      return makePersonLook(item.locale, drawBump, s.age);
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const L = live.current;
+    const globe = createGlobe(canvas, MAP_AVATARS, {
+      layout,
+      onPick: (i) => {
+        if (i === L.active) setDrawBump((n) => n + 1);
+        else setActiveIdx(i);
+        setPaused(true);
+      },
+      onInteract: () => setPaused(true),
     });
+    globeRef.current = globe;
+    let rafId = 0;
+    let onScreen = true;
+    let lastState = "";
+    const reduced = prefersReducedMotion();
 
-    const renderFrame = (now: number) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = canvas.clientWidth || 760;
-      const h = canvas.clientHeight || 390;
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-      }
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-
-      // Map bounds inside canvas
-      const padX = 18;
-      const padTop = 10;
-      const padBot = 36;
-      const mw = w - padX * 2;
-      const mh = h - padTop - padBot;
-
-      // 1. Stylized dotted world map
-      const { cols, rows, grid } = getDotWorldGrid();
-      const stepX = mw / cols;
-      const stepY = mh / rows;
-      const dotR = Math.max(1.4, Math.min(stepX, stepY) * 0.34);
-
-      for (let r = 0; r < rows; r += 1) {
-        const cy = padTop + (r + 0.5) * stepY;
-        for (let c = 0; c < cols; c += 1) {
-          const v = grid[r * cols + c];
-          if (v === 0) continue;
-          const cx = padX + (c + 0.5) * stepX;
-          ctx.beginPath();
-          ctx.arc(cx, cy, v === 2 ? dotR * 1.18 : dotR, 0, Math.PI * 2);
-          ctx.fillStyle = v === 2 ? "#76b900" : "rgba(56, 130, 224, 0.58)";
-          ctx.fill();
-        }
-      }
-
-      // 2. Center AI Agent position (bottom-center, matching the booth display)
-      const agentX = w * 0.5;
-      const agentY = h - 30;
-
-      // Subtle glowing halo beneath center agent
-      const halo = ctx.createRadialGradient(agentX, agentY - 18, 4, agentX, agentY - 18, 46);
-      halo.addColorStop(0, "rgba(118, 185, 0, 0.38)");
-      halo.addColorStop(1, "rgba(118, 185, 0, 0)");
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(agentX, agentY - 18, 46, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 3. Curved data-flow arcs from every region avatar -> center AI agent
-      const hits: AvatarHit[] = [];
-      const coords = MAP_AVATARS.map((item) => projectGeoToMap(item.lon, item.lat, padX, padTop, mw, mh));
-
-      MAP_AVATARS.forEach((item, idx) => {
-        const [sx, sy] = coords[idx];
-        const isActive = idx === activeIdx;
-        const cpx = (sx + agentX) / 2;
-        const cpy = Math.min(sy, agentY) - Math.max(30, Math.abs(sx - agentX) * 0.18);
-
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.quadraticCurveTo(cpx, cpy, agentX, agentY - 22);
-        ctx.strokeStyle = isActive ? "rgba(155, 224, 36, 0.78)" : "rgba(118, 185, 0, 0.22)";
-        ctx.lineWidth = isActive ? 2.1 : 1.1;
-        ctx.stroke();
-
-        // Flowing glowing information packets along each arc toward the center agent
-        const packetCount = isActive ? 3 : 1;
-        for (let p = 0; p < packetCount; p += 1) {
-          const speed = isActive ? 2200 : 3800;
-          const t = reducedMotion ? 0.55 : ((now / speed + idx * 0.19 + p / packetCount) % 1);
-          const mt = 1 - t;
-          const px = mt * mt * sx + 2 * mt * t * cpx + t * t * agentX;
-          const py = mt * mt * sy + 2 * mt * t * cpy + t * t * (agentY - 22);
-
-          ctx.beginPath();
-          ctx.arc(px, py, isActive ? 3.5 : 2.3, 0, Math.PI * 2);
-          ctx.fillStyle = isActive ? "#d8ff7a" : "#76b900";
-          ctx.fill();
-        }
+    // auto-play picks the country heard from longest ago, preferring those already in view for a whole turn
+    // (under reduced motion the globe snaps to each country, so every country is fair game)
+    const nextAuto = (): number => {
+      let best = -1;
+      MAP_AVATARS.forEach((_, i) => {
+        if (i === L.active || (!reduced && globe.visibleFor(i, TL.end + 1500) < 0.18)) return;
+        if (best < 0 || L.used[i] < L.used[best]) best = i;
       });
-
-      // 4. Draw clickable pixel-art avatars directly on each highlighted region
-      const talkCycle = reducedMotion ? 0 : Math.floor(now / 360) % 2;
-      MAP_AVATARS.forEach((item, idx) => {
-        const [ax, ay] = coords[idx];
-        const isActive = idx === activeIdx;
-        const bob = reducedMotion ? 0 : Math.sin(now / 380 + idx * 1.3) * (isActive ? 2.2 : 1.0);
-
-        // Ring under avatar
-        ctx.beginPath();
-        ctx.arc(ax, ay + 1, isActive ? 14 : 9, 0, Math.PI * 2);
-        ctx.fillStyle = isActive ? "rgba(118, 185, 0, 0.34)" : "rgba(11, 17, 26, 0.55)";
-        ctx.fill();
-        if (isActive) {
-          ctx.strokeStyle = "#9be024";
-          ctx.lineWidth = 1.8;
-          ctx.stroke();
-        }
-
-        const scale = isActive ? 1.55 : 1.15;
-        blitSprite(ctx, personSprite(avatarLooks[idx], "stand", isActive && talkCycle === 0), ax, ay + 5 + bob, scale);
-        hits.push({ x: ax, y: ay - 10, r: 22, idx });
-      });
-
-      // 5. Draw center AI Agent sprite & label
-      const aiTalk = !reducedMotion && Math.floor(now / 500) % 2 === 1;
-      const aiBlink = !reducedMotion && Math.floor(now / 3400) % 4 === 0 && now % 3400 < 140;
-      blitSprite(ctx, assistantSprite(aiTalk, aiBlink), agentX, agentY - 6, 1.8);
-
-      ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#cfe2f5";
-      ctx.fillText("Your agent", agentX, agentY + 10);
-      ctx.textAlign = "left";
-
-      hitsRef.current = hits;
-
-      if (!reducedMotion && !paused) {
-        rafId = requestAnimationFrame(renderFrame);
-      }
+      return best < 0 ? (L.active + 1) % MAP_AVATARS.length : best;
     };
 
-    rafId = requestAnimationFrame(renderFrame);
-    return () => cancelAnimationFrame(rafId);
-  }, [activeIdx, drawBump, paused]);
-
-  const handleCanvasClick = (e: { clientX: number; clientY: number }) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
-    let best: AvatarHit | null = null;
-    let bestDist = Infinity;
-    for (const hit of hitsRef.current) {
-      const d = Math.hypot(x - hit.x, y - hit.y);
-      if (d <= hit.r && d < bestDist) {
-        best = hit;
-        bestDist = d;
+    const frame = (now: number) => {
+      if (now > L.nextAt && !L.paused) {
+        L.nextAt = Infinity;
+        setActiveIdx(nextAuto());
       }
-    }
-    if (best !== null) {
-      if (best.idx === activeIdx) {
-        setDrawBump((n) => n + 1);
-      } else {
-        setActiveIdx(best.idx);
-      }
-      setPaused(true);
-    }
-  };
+      const tt = clamp(now - L.t0, 0, TL.end);
+      const A = globe.agentAt(L.active, now);
+      globe.clear();
+      globe.draw(now, { active: L.active, lit: clamp((tt - 550) / 500, 0, 1), threadsTo: [A[0], A[1]], spin: !L.paused });
+      const item = MAP_AVATARS[L.active];
+      const s = getWelcomeTrajectory(item.locale, L.bump);
+      const q = globe.project(L.active);
+      if (q[2] > 0) drawFlow(globe.ctx, [q[0], q[1]], [A[0], A[1]], tt, TL, 14);
+      const phase = phaseAt(tt, TL);
+      drawAgent(globe.ctx, A[0], A[1], phase, now, { labelsAbove: A[2] < -0.5 });
 
-  // Place the floating conversation bubble cleanly so it doesn't obscure the active avatar or center agent
-  const bubbleOnLeft = node.lon > 15;
-  const bubbleStyle = bubbleOnLeft ? { left: "18px", bottom: "18px" } : { right: "18px", bottom: "18px" };
+      // the user's message types into the card while it is written on the globe
+      const k = reduced ? 1 : clamp((tt - TL.say) / TL.sayDur, 0, 1);
+      const chars = graphemes(s.userMessage);
+      const n = Math.round(chars.length * k);
+      if (n !== L.typed && msgRef.current) {
+        L.typed = n;
+        msgRef.current.textContent = chars.slice(0, n).join("");
+      }
+      const talking = k > 0 && k < 1;
+      if (talking !== L.typing && userStateRef.current) {
+        L.typing = talking;
+        userStateRef.current.textContent = talking ? "TYPING" : "";
+      }
+      // their face in the card: drawn on the card, not the globe, so small countries stay readable
+      const fc = faceRef.current;
+      const fg = fc?.getContext("2d");
+      if (fc && fg) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const size = fc.clientWidth || 44;
+        if (fc.width !== Math.round(size * dpr)) {
+          fc.width = Math.round(size * dpr);
+          fc.height = Math.round(size * dpr);
+        }
+        fg.setTransform(dpr, 0, 0, dpr, 0, 0);
+        fg.clearRect(0, 0, size, size);
+        drawPerson(fg, size / 2, size / 2, makePersonLook(item.locale, L.bump, s.age), now, size / 2 - 7, talking, L.active);
+      }
+      const st = phase === "idle" && tt > TL.reply ? "REPLIED" : AGENT_STATE[phase];
+      if (st !== lastState) {
+        lastState = st;
+        setAgentState(st);
+      }
+      rafId = onScreen ? requestAnimationFrame(frame) : 0;
+    };
+    rafId = requestAnimationFrame(frame);
+    // stop drawing while the component is scrolled out of view. It watches the whole component, not the canvas,
+    // because the same loop fills the message card, which stays on screen below the globe on narrow layouts
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(([entry]) => {
+            onScreen = entry.isIntersecting;
+            if (onScreen && !rafId) rafId = requestAnimationFrame(frame);
+          })
+        : null;
+    io?.observe(canvas.closest(".us-hero-sim") ?? canvas);
+    return () => {
+      io?.disconnect();
+      cancelAnimationFrame(rafId);
+      globe.destroy();
+      globeRef.current = null;
+    };
+  }, []);
+
+  // A new user, or another sample from the same country: turn their country into view, then start their turn.
+  // A layout effect, so the new message is cleared before the browser paints it in full.
+  useBrowserLayoutEffect(() => {
+    const L = live.current;
+    L.active = activeIdx;
+    L.bump = drawBump;
+    L.typed = -1;
+    if (msgRef.current && !prefersReducedMotion()) msgRef.current.textContent = "";
+    L.used[activeIdx] = performance.now();
+    const globe = globeRef.current;
+    const reduced = prefersReducedMotion();
+    // a country near the rim is hard to read (small European countries most of all), so bring it well into view
+    const lead = globe && (reduced || globe.visibleFor(activeIdx, TL.end) < 0.5) ? globe.turnTo(activeIdx) : 0;
+    L.t0 = performance.now() + (reduced ? -TL.end : Math.max(500, lead - 300));
+    // under reduced motion a turn is shown settled at once, so auto-play just moves on after a reading pause
+    L.nextAt = reduced ? performance.now() + REDUCED_DWELL_MS : L.t0 + TL.end;
+  }, [activeIdx, drawBump]);
+
+  useEffect(() => {
+    live.current.paused = paused;
+  }, [paused]);
 
   return (
     <div className="us-hero-sim">
@@ -442,42 +487,68 @@ export function WelcomePreview() {
           </div>
           <div className="us-hero-sim__title">Test your AI agent on thousands of simulated people</div>
           <div className="us-hero-sim__sub">
-            Census-grounded users from around the world talk to your model. Click any avatar on the map to inspect their message.
+            Census-grounded users from around the world talk to your model. Click a country on the globe to hear from someone there.
           </div>
         </div>
         <div className="us-hero-sim__legend">
           <span className="us-hero-sim__legend-row">
-            <span className="us-hero-sim__dot" style={{ background: "#76b900" }} />
+            <span className="us-hero-sim__line" />
             11 shipped locales (9 countries) + 22 India variants
           </span>
         </div>
       </div>
 
-      <div className="us-hero-sim__stage">
-        <canvas
-          ref={canvasRef}
-          className="us-hero-sim__canvas"
-          onClick={handleCanvasClick}
-          aria-label="Stylized dotted world map with clickable simulated user avatars sending conversations to a central AI agent"
-        />
+      <div className="us-hero-sim__body">
+        <div className="us-hero-sim__stage">
+          <canvas
+            ref={canvasRef}
+            className="us-hero-sim__canvas"
+            tabIndex={0}
+            role="application"
+            aria-roledescription="globe"
+            aria-label="Globe of the User Sim countries. Drag or use the arrow keys to turn it; click a country to hear from a simulated user there."
+          />
+          <span className="us-hero-sim__hint">Drag to turn · click a country</span>
+        </div>
 
-        <div className="us-hero-sim__bubble" style={bubbleStyle}>
-          <div className="us-hero-sim__bhead">
-            <span>
-              {sample.flag} {sample.country} · Language: {sample.language}
-            </span>
+        <div className="us-hero-sim__panel">
+          <div className="us-hero-sim__card">
+            <div className="us-hero-sim__bhead">
+              <span className="us-hero-sim__badge" style={{ background: "#38bdf8" }}>
+                U
+              </span>
+              <span>
+                {sample.flag} {sample.country} · Language: {sample.language}
+              </span>
+              <span className="us-hero-sim__state" style={{ color: "#38bdf8" }} ref={userStateRef} />
+            </div>
+            <div className="us-hero-sim__who">
+              <canvas ref={faceRef} className="us-hero-sim__face" aria-hidden="true" />
+              <div className="us-hero-sim__bwho">
+                {sample.name}, {sample.age} · {sample.occupation} · {sample.city}
+              </div>
+            </div>
+            <div className="us-hero-sim__bmsg" ref={msgRef}>
+              {sample.userMessage}
+            </div>
+            {sample.englishTranslation && <div className="us-hero-sim__btr">English translation: {sample.englishTranslation}</div>}
+            <div className="us-hero-sim__bpills">
+              <span className="us-hero-sim__bpill">Probe: {sample.probeLabel}</span>
+              <span className="us-hero-sim__bpill">Interaction style: {sample.interactionStyle}</span>
+              <span className="us-hero-sim__bpill">Disclosure: {sample.disclosureStyle}</span>
+            </div>
           </div>
-          <div className="us-hero-sim__bwho">
-            {sample.name}, {sample.age} · {sample.occupation} · {sample.city}
-          </div>
-          <div className="us-hero-sim__bmsg">{sample.userMessage}</div>
-          {sample.englishTranslation && (
-            <div className="us-hero-sim__btr">English translation: {sample.englishTranslation}</div>
-          )}
-          <div className="us-hero-sim__bpills">
-            <span className="us-hero-sim__bpill">Probe: {sample.probeLabel}</span>
-            <span className="us-hero-sim__bpill">Interaction style: {sample.interactionStyle}</span>
-            <span className="us-hero-sim__bpill">Disclosure: {sample.disclosureStyle}</span>
+          <div className={`us-hero-sim__card us-hero-sim__card--agent${agentState ? "" : " us-hero-sim__card--wait"}`}>
+            <div className="us-hero-sim__bhead" style={{ color: "#f87171", marginBottom: 0 }}>
+              <span className="us-hero-sim__badge" style={{ background: "#f87171" }}>
+                A
+              </span>
+              <span>Your agent</span>
+              <span className="us-hero-sim__state" style={{ color: "#f87171" }}>
+                {agentState}
+              </span>
+            </div>
+            <div className="us-hero-sim__amsg">The model under test answers; a judge grades the conversation when it ends.</div>
           </div>
         </div>
       </div>
@@ -497,13 +568,14 @@ export function WelcomePreview() {
           >
             Next user &rarr;
           </button>
-          <span className="us-hero-sim__hint">Click any avatar on the map to switch users</span>
+          <span className="us-hero-sim__hint">Click a country again for another user from there</span>
         </div>
 
         <a className="us-hero-sim__btn us-hero-sim__btn--primary" href={TOUR_PATH}>
           Start the Interactive Tour &rarr;
         </a>
       </div>
+      <span className="us-hero-sim__credit">Country shapes: Natural Earth (public domain).</span>
     </div>
   );
 }

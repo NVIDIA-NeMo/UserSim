@@ -3,168 +3,64 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { PROBE_SCENARIOS } from "./story-data";
+import { globeColors } from "./globe-colors";
+import { drawAgent, drawFlow, drawPerson, monoText, prefersReducedMotion } from "./globe-kit";
+import type { AgentPhase, Timeline } from "./globe-kit";
+import { GLOBE_STYLE_CSS, USER_SIM_COUNTRIES } from "./globe-style";
+import { makePersonLook } from "./pixel-art";
+import type { PersonLook } from "./pixel-art";
+import { PROBE_SCENARIOS, SHIPPED_LOCALES } from "./story-data";
+import type { ProbeTurn } from "./story-data";
 
 const PROBE_WALKTHROUGH_CSS = `
-.us-probe {
-  margin: 1.5rem 0 2rem;
-  border: 1px solid var(--grayscale-a5, rgba(128, 128, 128, 0.22));
-  border-radius: 12px;
-  padding: 1.2rem;
-  background: var(--grayscale-1, rgba(128, 128, 128, 0.03));
-}
-.us-probe__tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-bottom: 1rem;
-}
-.us-probe__tab {
-  border: 1px solid var(--grayscale-a5, rgba(128, 128, 128, 0.25));
-  background: transparent;
-  color: inherit;
-  border-radius: 8px;
-  padding: 0.42rem 0.8rem;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.us-probe__tab[aria-selected="true"] {
-  border-color: #76b900;
-  background: rgba(118, 185, 0, 0.14);
-}
-.us-probe__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
-  gap: 1rem;
-  align-items: start;
-}
-.us-probe__meta {
-  border: 1.5px solid #76b900;
-  border-radius: 10px;
-  padding: 0.95rem 1rem;
-  background: var(--grayscale-2, rgba(128, 128, 128, 0.04));
-  font-size: 0.82rem;
-}
-.us-probe__duo {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 0.5rem;
-  align-items: center;
-  margin-bottom: 0.8rem;
-}
-.us-probe__actor {
-  text-align: center;
-  border-radius: 8px;
-  padding: 0.45rem;
-  background: var(--grayscale-1, rgba(128, 128, 128, 0.06));
-  font-weight: 700;
-  font-size: 0.78rem;
-}
-.us-probe__swap {
-  color: #76b900;
-  font-weight: 800;
-  animation: us-probe-nudge 1.8s ease-in-out infinite;
-}
-@keyframes us-probe-nudge {
-  50% { transform: scaleX(1.2); }
-}
-.us-probe__chat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  min-height: 270px;
-}
-.us-probe__msg {
-  max-width: 92%;
-  border-radius: 10px;
-  padding: 0.65rem 0.85rem;
-  font-size: 0.85rem;
-  line-height: 1.45;
-  animation: us-probe-rise 0.35s ease both;
-}
-@keyframes us-probe-rise {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
-}
-.us-probe__msg--user {
-  align-self: flex-start;
-  background: var(--grayscale-2, rgba(128, 128, 128, 0.06));
-  border: 1px solid var(--grayscale-a5, rgba(128, 128, 128, 0.2));
-  border-bottom-left-radius: 3px;
-}
-.us-probe__msg--assistant {
-  align-self: flex-end;
-  background: rgba(118, 185, 0, 0.08);
-  border: 1px solid rgba(118, 185, 0, 0.32);
-  border-bottom-right-radius: 3px;
-}
-.us-probe__msg--tool {
-  align-self: flex-end;
-  background: #181c16;
-  color: #dce8cf;
-  border: 1px solid #2e3a28;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.75rem;
-  white-space: pre-wrap;
-}
-.us-probe__badge {
-  display: inline-block;
-  margin-left: 0.45rem;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 0.68rem;
-  background: rgba(118, 185, 0, 0.16);
-  color: #76b900;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-.us-probe__controls {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.85rem;
-  flex-wrap: wrap;
-}
-.us-probe__btn {
-  border: 1px solid #76b900;
-  background: #76b900;
-  color: #10140b;
-  border-radius: 7px;
-  padding: 0.4rem 0.78rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.us-probe__btn--ghost {
-  background: transparent;
-  color: inherit;
-  border-color: var(--grayscale-a5, rgba(128, 128, 128, 0.35));
-}
-.us-probe__btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.us-probe__btn:focus-visible,
-.us-probe__tab:focus-visible {
-  outline: 3px solid #76b900;
-  outline-offset: 2px;
-}
-@media (max-width: 780px) {
-  .us-probe__grid { grid-template-columns: 1fr; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .us-probe__swap, .us-probe__msg { animation: none; }
-}
+.us-probe__two { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
+.us-probe__strip { height: 120px; }
+.us-probe__chat { display: flex; flex-direction: column; gap: 10px; min-height: 270px; }
+.us-probe__term { margin-top: 8px; }
 `;
+
+// Autoplay reveals one turn per tick.
+const PLAY_STEP_MS = 950;
+// Far enough from any turn's start that the phase never fires inside a strip animation.
+const NEVER = 1e9;
+
+// How the latest turn moves along the strip: the user's words travel to the assistant, the assistant's
+// reply travels back, and a tool call keeps the assistant busy with no traffic on the line.
+const TIMELINES: Record<ProbeTurn["role"], Timeline> = {
+  user: { say: 0, sayDur: 700, fly: 700, flyDur: 500, reply: NEVER, replyDur: 0 },
+  assistant: { say: -NEVER, sayDur: 0, fly: -NEVER, flyDur: 0, reply: 0, replyDur: 1000 },
+  tool: { say: -NEVER, sayDur: 0, fly: -NEVER, flyDur: 0, reply: NEVER, replyDur: 0 },
+};
+// Once a turn's strip animation has played out, the scene holds still; reduced motion jumps straight here.
+const SETTLED_MS = 2000;
+
+const agentPhaseOf = (role: ProbeTurn["role"], tt: number): AgentPhase =>
+  role === "user" ? (tt < 700 ? "wait" : tt < 1200 ? "read" : "idle") : role === "assistant" ? (tt < 1000 ? "write" : "idle") : "think";
+
+// Each scenario's simulated user gets a face drawn from its country's shipped locale and the age in its summary,
+// so the strip shows the same kind of person the persona line describes.
+const LOOK_OF_SCENARIO: readonly PersonLook[] = PROBE_SCENARIOS.map((s, i) => {
+  const country = USER_SIM_COUNTRIES.find((c) => s.locale.includes(c.name));
+  const code = SHIPPED_LOCALES.find((l) => country?.locales.includes(l.code))?.code ?? "en_US";
+  const age = Number(/,\s*(\d{1,3})\s*,/.exec(s.personaSummary)?.[1] ?? 40);
+  return makePersonLook(code, i, age);
+});
 
 export function ProbeWalkthrough() {
   const [scenarioIdx, setScenarioIdx] = useState(0);
   const [visibleCount, setVisibleCount] = useState(2);
   const [playing, setPlaying] = useState(false);
+  const stripRef = useRef<HTMLCanvasElement | null>(null);
 
   const scenario = PROBE_SCENARIOS[scenarioIdx];
   const total = scenario.turns.length;
+  const latest = scenario.turns[Math.max(0, visibleCount - 1)];
+
+  // what the strip's animation loop reads; React state reaches it through this ref
+  const live = useRef({ scenarioIdx, visibleCount, role: latest.role, label: latest.label, drawnKey: "", changedAt: 0 });
+  live.current = { ...live.current, scenarioIdx, visibleCount, role: latest.role, label: latest.label };
 
   useEffect(() => {
     if (!playing) return undefined;
@@ -174,9 +70,68 @@ export function ProbeWalkthrough() {
     }
     const timer = setTimeout(() => {
       setVisibleCount((c) => Math.min(total, c + 1));
-    }, 950);
+    }, PLAY_STEP_MS);
     return () => clearTimeout(timer);
   }, [playing, visibleCount, total]);
+
+  useEffect(() => {
+    const canvas = stripRef.current;
+    const g = canvas?.getContext("2d");
+    if (!canvas || !g) return undefined;
+    let W = 0;
+    let H = 0;
+    let D = 0;
+    let raf = 0;
+    let onScreen = true;
+    const frame = (now: number) => {
+      const L = live.current;
+      // a new turn or scenario restarts the strip animation from its first frame
+      const key = `${L.scenarioIdx}:${L.visibleCount}`;
+      if (key !== L.drawnKey) {
+        L.drawnKey = key;
+        L.changedAt = now;
+      }
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (w !== W || h !== H || dpr !== D) {
+        W = w;
+        H = h;
+        D = dpr;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      g.setTransform(D, 0, 0, D, 0, 0);
+      g.clearRect(0, 0, W, H);
+      if (W > 0) {
+        const C = globeColors();
+        const tt = prefersReducedMotion() ? SETTLED_MS : now - L.changedAt;
+        const px = 50;
+        const ax = W - 50;
+        const y = H * 0.45;
+        drawFlow(g, [px, y], [ax, y], tt, TIMELINES[L.role], 26);
+        drawPerson(g, px, y, LOOK_OF_SCENARIO[L.scenarioIdx], now, 16, L.role === "user" && tt < 900, L.scenarioIdx);
+        monoText(g, "SIMULATED USER", px, y + 36, { px: 9.5, c: C.dim, al: "center" });
+        drawAgent(g, ax, y, agentPhaseOf(L.role, tt), now, { r: 16, label: "ASSISTANT" });
+        if (L.role === "tool") monoText(g, L.label.toUpperCase().slice(0, 40), W / 2, y - 20, { px: 9.5, c: C.accent, al: "center", w: 700 });
+      }
+      raf = onScreen ? requestAnimationFrame(frame) : 0;
+    };
+    raf = requestAnimationFrame(frame);
+    // stop drawing while the strip is scrolled out of view
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver((es) => {
+            onScreen = es.some((e) => e.isIntersecting);
+            if (onScreen && !raf) raf = requestAnimationFrame(frame);
+          })
+        : null;
+    io?.observe(canvas);
+    return () => {
+      cancelAnimationFrame(raf);
+      io?.disconnect();
+    };
+  }, []);
 
   const selectScenario = (idx: number) => {
     setScenarioIdx(idx);
@@ -185,94 +140,115 @@ export function ProbeWalkthrough() {
   };
 
   return (
-    <div className="us-probe">
-      {/* Static CSS string literal with no interpolated user input. */}
-      <style dangerouslySetInnerHTML={{ __html: PROBE_WALKTHROUGH_CSS }} />
-
-      <div className="us-probe__tabs" role="tablist" aria-label="Select probe example">
-        {PROBE_SCENARIOS.map((item, idx) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            className="us-probe__tab"
-            aria-selected={scenarioIdx === idx}
-            onClick={() => selectScenario(idx)}
-          >
-            {item.title}
-          </button>
-        ))}
-      </div>
-
-      <div className="us-probe__grid">
-        <div className="us-probe__meta">
-          <div className="us-probe__duo">
-            <div className="us-probe__actor">Simulated User</div>
-            <span className="us-probe__swap" aria-hidden="true">
-              &harr;
-            </span>
-            <div className="us-probe__actor">Assistant</div>
-          </div>
-          <div style={{ marginBottom: "0.45rem" }}>
-            <strong>Probe:</strong> <code>{scenario.probeLabel}</code>
-          </div>
-          <div style={{ marginBottom: "0.45rem" }}>
-            <strong>Region &amp; language:</strong> {scenario.locale}
-          </div>
-          <div style={{ marginBottom: "0.45rem" }}>
-            <strong>Persona:</strong> {scenario.personaSummary}
-          </div>
-          <div style={{ marginBottom: "0.45rem" }}>
-            <strong>Scorer:</strong> <code>{scenario.scorer}</code>
-          </div>
-          <div style={{ opacity: 0.85 }}>
-            <strong>Catches:</strong> {scenario.catches}
-          </div>
+    <div className="us-gs us-probe">
+      {/* Static CSS string literals with no interpolated user input. */}
+      <style dangerouslySetInnerHTML={{ __html: GLOBE_STYLE_CSS + PROBE_WALKTHROUGH_CSS }} />
+      <div className="us-gs-frame">
+        <div className="us-gs-hdr">
+          <div className="us-gs-kicker">Probe walkthrough</div>
+          <div className="us-gs-title">A probe, turn by turn</div>
+          <div className="us-gs-sub">The simulated user and the agent take turns; tool calls and the user-side Guard show up in between.</div>
         </div>
-
-        <div>
-          <div className="us-probe__chat" aria-live="polite">
-            {scenario.turns.slice(0, visibleCount).map((turn, idx) => (
-              <div key={`${scenario.id}-${idx}`} className={`us-probe__msg us-probe__msg--${turn.role}`}>
-                <div style={{ fontSize: "0.7rem", fontWeight: 700, opacity: 0.72, marginBottom: "0.22rem" }}>
-                  {turn.label}
-                  {turn.badge && <span className="us-probe__badge">{turn.badge}</span>}
-                </div>
-                {turn.text}
-              </div>
+        <div className="us-gs-body">
+          <div className="us-gs-row" role="tablist" aria-label="Select probe example" style={{ marginBottom: 12 }}>
+            {PROBE_SCENARIOS.map((item, idx) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                className="us-gs-chip"
+                aria-selected={scenarioIdx === idx}
+                onClick={() => selectScenario(idx)}
+              >
+                {item.title}
+              </button>
             ))}
           </div>
 
-          <div className="us-probe__controls">
-            <button
-              type="button"
-              className="us-probe__btn"
-              disabled={visibleCount >= total}
-              onClick={() => {
-                setPlaying(false);
-                setVisibleCount((c) => Math.min(total, c + 1));
-              }}
-            >
-              Next step ({visibleCount}/{total})
-            </button>
-            <button
-              type="button"
-              className="us-probe__btn us-probe__btn--ghost"
-              disabled={visibleCount >= total}
-              onClick={() => setPlaying((p) => !p)}
-            >
-              {playing ? "Pause" : "Play all"}
-            </button>
-            <button
-              type="button"
-              className="us-probe__btn us-probe__btn--ghost"
-              onClick={() => {
-                setPlaying(false);
-                setVisibleCount(1);
-              }}
-            >
-              Restart
-            </button>
+          <div className="us-gs-two us-probe__two">
+            <div className="us-gs-col">
+              <canvas ref={stripRef} className="us-gs-stage us-probe__strip" aria-hidden="true" />
+              <span className="us-gs-sr">Simulated User &harr; Assistant</span>
+              <dl className="us-gs-kv">
+                <dt className="us-gs-label">Probe</dt>
+                <dd>
+                  <span className="us-gs-mono">{scenario.probeLabel}</span>
+                </dd>
+                <dt className="us-gs-label">Region &amp; language</dt>
+                <dd>{scenario.locale}</dd>
+                <dt className="us-gs-label">Persona</dt>
+                <dd>{scenario.personaSummary}</dd>
+                <dt className="us-gs-label">Scorer</dt>
+                <dd>
+                  <span className="us-gs-mono">{scenario.scorer}</span>
+                </dd>
+                <dt className="us-gs-label">Catches</dt>
+                <dd className="us-gs-dim">{scenario.catches}</dd>
+              </dl>
+            </div>
+
+            <div className="us-gs-col">
+              <div className="us-probe__chat" aria-live="polite">
+                {scenario.turns.slice(0, visibleCount).map((turn, idx) => {
+                  const badge = turn.badge && (
+                    <span className="us-gs-state">
+                      <span className="us-gs-tag us-gs-tag--accent">{turn.badge}</span>
+                    </span>
+                  );
+                  if (turn.role === "tool") {
+                    return (
+                      <div key={`${scenario.id}-${idx}`} className="us-gs-msg us-gs-msg--t us-gs-rise">
+                        <div className="us-gs-msg-hd">
+                          <span className="us-gs-label">{turn.label}</span>
+                          {badge}
+                        </div>
+                        <div className="us-gs-term us-probe__term">{turn.text}</div>
+                      </div>
+                    );
+                  }
+                  const isUser = turn.role === "user";
+                  return (
+                    <div key={`${scenario.id}-${idx}`} className={`us-gs-msg ${isUser ? "us-gs-msg--u" : "us-gs-msg--a"} us-gs-rise`}>
+                      <div className="us-gs-msg-hd">
+                        <span className={`us-gs-badge ${isUser ? "us-gs-badge--u" : "us-gs-badge--a"}`} aria-hidden="true">
+                          {isUser ? "U" : "A"}
+                        </span>
+                        <span className="us-gs-label">{turn.label}</span>
+                        {badge}
+                      </div>
+                      <p className="us-gs-text">{turn.text}</p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="us-gs-row">
+                <button
+                  type="button"
+                  className="us-gs-btn us-gs-btn--primary"
+                  disabled={visibleCount >= total}
+                  onClick={() => {
+                    setPlaying(false);
+                    setVisibleCount((c) => Math.min(total, c + 1));
+                  }}
+                >
+                  Next step ({visibleCount}/{total})
+                </button>
+                <button type="button" className="us-gs-btn" disabled={visibleCount >= total} onClick={() => setPlaying((p) => !p)}>
+                  {playing ? "Pause" : "Play all"}
+                </button>
+                <button
+                  type="button"
+                  className="us-gs-btn"
+                  onClick={() => {
+                    setPlaying(false);
+                    setVisibleCount(1);
+                  }}
+                >
+                  Restart
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
