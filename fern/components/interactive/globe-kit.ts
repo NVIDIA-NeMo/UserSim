@@ -665,8 +665,13 @@ export function createGlobe(canvas: HTMLCanvasElement, stops: readonly GlobeStop
       });
     }
 
-    // pins and labels, the active country first; a label that would overlap tries the other side, else stays off
+    // pins and labels, the active country first; a label that would overlap tries the other side, else stays off.
+    // Reserve space around the orbiting agent so labels never sit underneath the bot icon or its caption.
     const placed: { x: number; y: number; w: number; h: number }[] = [];
+    if (o.threadsTo) {
+      const [ax, ay] = o.threadsTo;
+      placed.push({ x: ax - 38, y: ay - 46, w: 76, h: 92 });
+    }
     S.map((s, i) => {
       const q = project(i);
       return { s, x: q[0], y: q[1], z: q[2], on: s === act };

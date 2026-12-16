@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { clamp, createGlobe, drawAgent, drawFlow, drawPerson, phaseAt, prefersReducedMotion } from "./globe-kit";
 import type { Globe, GlobeStop, Timeline } from "./globe-kit";
+import { USER_SIM_COUNTRIES } from "./globe-style";
 import { makePersonLook } from "./pixel-art";
 import { getWelcomeTrajectory } from "./story-data";
 import type { WelcomeMapLocale } from "./story-data";
@@ -15,24 +16,31 @@ interface MapAvatarNode extends GlobeStop {
   locale: WelcomeMapLocale;
 }
 
-// The User Sim countries on the globe, west to east. a3 is the Natural Earth country code; Singapore is too small
-// for the 1:110m shapes, so it is drawn as a pin only.
-const MAP_AVATARS: readonly MapAvatarNode[] = [
-  { locale: "en_US", name: "United States", a3: "USA", lon: -99, lat: 39 },
-  { locale: "pt_BR", name: "Brazil", a3: "BRA", lon: -50, lat: -13 },
-  { locale: "en_GB", name: "United Kingdom", a3: "GBR", lon: -3, lat: 54 },
-  { locale: "fr_FR", name: "France", a3: "FRA", lon: 2, lat: 46 },
-  { locale: "de_DE", name: "Germany", a3: "DEU", lon: 11, lat: 51 },
-  { locale: "hi_Deva_IN", name: "India", a3: "IND", lon: 79, lat: 22 },
-  { locale: "en_SG", name: "Singapore", a3: null, lon: 103.8, lat: 1.35 },
-  { locale: "ko_KR", name: "South Korea", a3: "KOR", lon: 127.5, lat: 36.5 },
-  { locale: "ja_JP", name: "Japan", a3: "JPN", lon: 139, lat: 36 },
-];
+const WELCOME_LOCALE_BY_COUNTRY: Record<string, WelcomeMapLocale> = {
+  "United States": "en_US",
+  Brazil: "pt_BR",
+  "United Kingdom": "en_GB",
+  France: "fr_FR",
+  Germany: "de_DE",
+  India: "hi_Deva_IN",
+  Singapore: "en_SG",
+  "South Korea": "ko_KR",
+  Japan: "ja_JP",
+};
+
+// The User Sim countries on the globe, west to east, derived from USER_SIM_COUNTRIES.
+const MAP_AVATARS: readonly MapAvatarNode[] = USER_SIM_COUNTRIES.map((country) => ({
+  name: country.name,
+  a3: country.a3,
+  lon: country.lon,
+  lat: country.lat,
+  locale: WELCOME_LOCALE_BY_COUNTRY[country.name] ?? "en_US",
+}));
 
 const TOUR_PATH = "/nemo/usersim/getting-started/interactive-tour";
 
-// One user's turn, in ms: they type, the message travels to the agent, the agent reads, thinks and replies
-const TL: Timeline & { end: number } = { say: 700, sayDur: 1700, fly: 2600, flyDur: 650, reply: 3700, replyDur: 1800, end: 7600 };
+// One user's turn, in ms: they type promptly, the message travels to the agent, the agent reads, thinks and replies
+const TL: Timeline & { end: number } = { say: 200, sayDur: 1600, fly: 2000, flyDur: 650, reply: 3100, replyDur: 1800, end: 7000 };
 // with reduced motion, how long auto-play shows each user before moving on
 const REDUCED_DWELL_MS = 4600;
 
@@ -234,6 +242,7 @@ html.light .us-hero-sim {
   font-size: 0.72rem;
   color: var(--us-hs-dim);
   font-style: italic;
+  transition: opacity 0.25s ease;
 }
 .us-hero-sim__bpills {
   display: flex;
@@ -309,7 +318,8 @@ html.light .us-hero-sim {
   .us-hero-sim__legend { align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .us-hero-sim__card--agent { transition: none; }
+  .us-hero-sim__card--agent,
+  .us-hero-sim__btr { transition: none; }
 }
 `;
 
@@ -336,13 +346,15 @@ const graphemes = (text: string): string[] => {
 const AGENT_STATE = { idle: "", wait: "", read: "READING", think: "THINKING", write: "WRITING" } as const;
 
 export function WelcomePreview() {
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [drawBump, setDrawBump] = useState(0);
+  const [cursor, setCursor] = useState({ idx: 0, bump: 0 });
   const [paused, setPaused] = useState(false);
   const [agentState, setAgentState] = useState("");
+  const activeIdx = cursor.idx;
+  const drawBump = cursor.bump;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const msgRef = useRef<HTMLDivElement | null>(null);
+  const trRef = useRef<HTMLDivElement | null>(null);
   const userStateRef = useRef<HTMLSpanElement | null>(null);
   const faceRef = useRef<HTMLCanvasElement | null>(null);
   const globeRef = useRef<Globe | null>(null);
@@ -360,8 +372,7 @@ export function WelcomePreview() {
     const globe = createGlobe(canvas, MAP_AVATARS, {
       layout,
       onPick: (i) => {
-        if (i === L.active) setDrawBump((n) => n + 1);
-        else setActiveIdx(i);
+        setCursor((c) => (i === c.idx ? { idx: c.idx, bump: c.bump + 1 } : { idx: i, bump: c.bump }));
         setPaused(true);
       },
       onInteract: () => setPaused(true),
@@ -386,7 +397,7 @@ export function WelcomePreview() {
     const frame = (now: number) => {
       if (now > L.nextAt && !L.paused) {
         L.nextAt = Infinity;
-        setActiveIdx(nextAuto());
+        setCursor((c) => ({ idx: nextAuto(), bump: c.bump }));
       }
       const tt = clamp(now - L.t0, 0, TL.end);
       const A = globe.agentAt(L.active, now);
@@ -406,6 +417,7 @@ export function WelcomePreview() {
       if (n !== L.typed && msgRef.current) {
         L.typed = n;
         msgRef.current.textContent = chars.slice(0, n).join("");
+        if (trRef.current) trRef.current.style.opacity = n > 0 ? "1" : "0";
       }
       const talking = k > 0 && k < 1;
       if (talking !== L.typing && userStateRef.current) {
@@ -452,22 +464,23 @@ export function WelcomePreview() {
     };
   }, []);
 
-  // A new user, or another sample from the same country: turn their country into view, then start their turn.
+  // A new user, or another sample from the same country: turn their country into view and start typing promptly.
   // A layout effect, so the new message is cleared before the browser paints it in full.
   useBrowserLayoutEffect(() => {
     const L = live.current;
     L.active = activeIdx;
     L.bump = drawBump;
     L.typed = -1;
-    if (msgRef.current && !prefersReducedMotion()) msgRef.current.textContent = "";
+    const reduced = prefersReducedMotion();
+    if (msgRef.current && !reduced) msgRef.current.textContent = "";
+    if (trRef.current) trRef.current.style.opacity = reduced ? "1" : "0";
     L.used[activeIdx] = performance.now();
     const globe = globeRef.current;
-    const reduced = prefersReducedMotion();
     // a country near the rim is hard to read (small European countries most of all), so bring it well into view
     const lead = globe && (reduced || globe.visibleFor(activeIdx, TL.end) < 0.5) ? globe.turnTo(activeIdx) : 0;
-    L.t0 = performance.now() + (reduced ? -TL.end : Math.max(500, lead - 300));
+    L.t0 = performance.now() + (reduced ? -TL.end : Math.min(300, lead * 0.15));
     // under reduced motion a turn is shown settled at once, so auto-play just moves on after a reading pause
-    L.nextAt = reduced ? performance.now() + REDUCED_DWELL_MS : L.t0 + TL.end;
+    L.nextAt = reduced ? performance.now() + REDUCED_DWELL_MS : Math.max(L.t0 + TL.end, performance.now() + lead + 2400);
   }, [activeIdx, drawBump]);
 
   useEffect(() => {
@@ -531,7 +544,11 @@ export function WelcomePreview() {
             <div className="us-hero-sim__bmsg" ref={msgRef}>
               {sample.userMessage}
             </div>
-            {sample.englishTranslation && <div className="us-hero-sim__btr">English translation: {sample.englishTranslation}</div>}
+            {sample.englishTranslation && (
+              <div className="us-hero-sim__btr" ref={trRef}>
+                English translation: {sample.englishTranslation}
+              </div>
+            )}
             <div className="us-hero-sim__bpills">
               <span className="us-hero-sim__bpill">Probe: {sample.probeLabel}</span>
               <span className="us-hero-sim__bpill">Interaction style: {sample.interactionStyle}</span>
@@ -562,8 +579,10 @@ export function WelcomePreview() {
             type="button"
             className="us-hero-sim__btn"
             onClick={() => {
-              setActiveIdx((i) => (i + 1) % MAP_AVATARS.length);
-              setDrawBump((n) => n + 1);
+              setCursor((c) => {
+                const next = (c.idx + 1) % MAP_AVATARS.length;
+                return { idx: next, bump: next === 0 ? c.bump + 1 : c.bump };
+              });
             }}
           >
             Next user &rarr;

@@ -116,7 +116,14 @@ export function PersonaExplorer() {
 
           <div className="us-gs-two">
             <div className="us-gs-col">
-              <canvas ref={globeRef} className="us-gs-stage us-persona__globe" aria-hidden="true" />
+              <canvas
+                ref={globeRef}
+                className="us-gs-stage us-persona__globe"
+                tabIndex={0}
+                role="application"
+                aria-roledescription="globe"
+                aria-label="Globe of the User Sim countries. Drag or use the arrow keys to turn it; click a country to select its locale."
+              />
               <div className="us-gs-msg">
                 <div className="us-gs-msg-hd">
                   <span className="us-gs-badge us-gs-badge--u">U</span>
