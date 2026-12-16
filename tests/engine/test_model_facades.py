@@ -18,8 +18,7 @@ from typing import Any
 import pytest
 
 from usersim.engine.core.llm import acall_llm
-from usersim.engine.errors import ConfigError
-from usersim.engine.external import model_facades, replays_assistant_reasoning
+from usersim.engine.external import ConfigError, model_facades, replays_assistant_reasoning
 
 # TEST-NET-3: never routable; the facades must not connect while being built.
 ENDPOINT = "http://203.0.113.1/v1"

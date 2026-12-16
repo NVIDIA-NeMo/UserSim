@@ -109,6 +109,7 @@ if TYPE_CHECKING:
     from usersim.engine.core.translation import translate_search_query
     from usersim.engine.core.user_language import language_instruction
     from usersim.engine.core.user_turn_policy import UserTurnPolicy
+    from usersim.engine.errors import ConfigError
     from usersim.engine.evaluator.scorers import ScorerFn, ScorerRegistrationError, register_scorer
     from usersim.engine.models_file import require_aliases, to_data_designer_kwargs, to_model_configs
     from usersim.taxonomy.capabilities import ALL_PROBES, CapabilityDefinition, EvidenceSource
@@ -221,6 +222,7 @@ __all__ = [
     "JobSpec",
     "JobStatus",
     "require_aliases",
+    "ConfigError",
     "to_data_designer_kwargs",
     "to_model_configs",
     # Runs
@@ -319,6 +321,7 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
     "usersim.engine.core.translation": ("translate_search_query",),
     "usersim.engine.core.user_language": ("language_instruction",),
     "usersim.engine.core.user_turn_policy": ("UserTurnPolicy",),
+    "usersim.engine.errors": ("ConfigError",),
     "usersim.engine.evaluator.scorers": ("ScorerFn", "ScorerRegistrationError", "register_scorer"),
     "usersim.taxonomy.capabilities": ("ALL_PROBES", "CapabilityDefinition", "EvidenceSource"),
 }

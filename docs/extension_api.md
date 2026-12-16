@@ -173,6 +173,7 @@ probe draws a persona's opening from. The file format is in the
 | `to_model_configs` | The Data Designer model configs for the models an asset domain receives |
 | `to_data_designer_kwargs` | The `DataDesigner` keyword arguments for those models' providers |
 | `require_aliases` | Raises a configuration error naming the aliases a domain needs that the models lack |
+| `ConfigError` | The configuration error `require_aliases` raises: a setting the user can fix, such as a models file that lacks an alias |
 | `ExecutionBackend` | Somewhere a run can be submitted, for `--backend` |
 | `JobSpec` | What to run, independent of where |
 | `JobHandle` | A backend's reference to work it accepted |

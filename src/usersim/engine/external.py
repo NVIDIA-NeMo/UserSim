@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from usersim.engine.config import ConversationSimulatorConfig
 from usersim.engine.core.episode_input import (
     ConstructedEpisode,
     EpisodePreamble,
@@ -28,6 +29,9 @@ from usersim.engine.core.episode_runtime import (
     ProbeEpisodeRuntime,
     ProbeRuntimeDescriptor,
 )
+from usersim.engine.core.storage import run_subroot, write_partitioned_dataset
+from usersim.engine.errors import ConfigError
+from usersim.engine.generator import ConversationSimulatorGenerator
 
 logger = logging.getLogger("usersim.engine")
 
@@ -35,7 +39,10 @@ __all__ = [
     "ActivationRequest",
     "ActivationResult",
     "ActivationUsage",
+    "ConfigError",
     "ConstructedEpisode",
+    "ConversationSimulatorConfig",
+    "ConversationSimulatorGenerator",
     "EpisodeContractError",
     "EpisodeLifecycleComplete",
     "EpisodePreamble",
@@ -48,7 +55,9 @@ __all__ = [
     "materialize_episode_inputs",
     "model_facades",
     "replays_assistant_reasoning",
+    "run_subroot",
     "simulate_episode_inputs",
+    "write_partitioned_dataset",
 ]
 
 
@@ -182,7 +191,6 @@ def model_facades(models_path: Path | None = None, *, aliases: Sequence[str] | N
     from data_designer.engine.models.clients.adapters.http_model_client import ClientConcurrencyMode
     from data_designer.interface import DataDesigner
 
-    from usersim.engine.errors import ConfigError
     from usersim.engine.models_file import (
         default_models_path,
         load_models_config,
