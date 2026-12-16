@@ -560,7 +560,7 @@ what each one carries:
 | `core/llm.py` | LLM calling via ModelFacade with retries, debug log, per-model stats, per-conversation outcome-builder hook for resource accounting |
 | `core/judges.py` | Inline judge invocation (XML response parsing, run_inline_judge helper) |
 | `core/context.py` | Context management: `summarize_response` writes the short summaries, and `compress_history` / `prepare_assistant_history` build each model's view from them (driven by `cfg.context_compression` / `compression_window`) |
-| `core/user_turn_policy.py` | `UserTurnPolicy`, what a probe's `user_turn_policy()` changes about the loop: compression and the wrap-up anchor on or off, filter phrases its users may write, names the script check skips, a check each generated opening must pass before the gate. Defaults change nothing |
+| `core/user_turn_policy.py` | `UserTurnPolicy`, what a probe's `user_turn_policy()` changes about the loop: compression and the wrap-up anchor on or off, filter phrases its users may write, names the script check skips, a check each generated opening must pass before the gate, whether the user replies after the assistant's last turn. Defaults change nothing. Also `UserTurn`, a user turn a probe's `run_user_turn` wrote |
 | `core/language_detection.py` | Lazy `lingua` detector + `script_compliance_fraction` + `script_dominance` helpers used by the deterministic mechanical-evals scorers |
 | `core/user_language.py` | What language and script the simulated user writes in: `language_instruction`, the script directive, the per-turn script check and the language clause of the user-turn judge gate |
 
@@ -601,6 +601,7 @@ The tables describe the main files.
 |-----------|----------|
 | `test_probes_substrate.py` | The probe-authoring substrate: `BaseProbe` defaults, `BankBackedProbe` bank-load + placeholder-warning + version-pinning pipeline, the five mixins (MRO ordering invariant), `LocalePromptPack` validation, `@register_probe` registry semantics, `resolve_probe` |
 | `test_simulation.py` | Shared simulation helpers (`language_instruction`, `make_result`, `make_failed`) |
+| `test_run_user_turn.py` | `run_user_turn`: a written turn replaces the loop's own with no gate, early-stop check or summary call; the probe can write the opening; `end` ends the conversation, silently without text, and is an early stop only with turns left; the reply after the last turn only under the policy; each turn's record kept as returned; a context-window error fails the row against its alias; a plain `def` override is reported; and an agent user with a forced tool call runs the same hosted |
 | `test_user_turn_policy.py` | `UserTurnPolicy`: allowed phrases that are entries of the loop's filter lists pass them, ignored names, and loop runs showing compression and the wrap-up anchor on by default and off under a policy, a probe's turn-1 instruction reaching the user-LLM, and a rejected opening written again before the gate |
 | `test_engine_e2e.py` | End-to-end `ConversationLoop` with mocked LLM: status promotion, the probe's protocol check, gates with retries, frustration injection, early-stop, role-violation telemetry |
 | `test_behavioral.py` | OCEAN extraction, behavioral params (patience / verbosity / cooperativeness / tech_literacy / error_proneness), language mapping, Sim2Real features |

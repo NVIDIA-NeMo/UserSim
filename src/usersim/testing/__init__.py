@@ -85,6 +85,7 @@ _AWAITED_PROBE_HOOKS = (
     "get_verbatim_first_user_turn",
     "format_followup_user_instructions",
     "is_capitulation_detected",
+    "run_user_turn",
     "execute_tool_call",
     "run_dispatch",
 )

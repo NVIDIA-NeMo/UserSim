@@ -108,7 +108,7 @@ if TYPE_CHECKING:
     from usersim.engine.core.tool_calls import parse_tool_call, recover_tool_call
     from usersim.engine.core.translation import translate_search_query
     from usersim.engine.core.user_language import language_instruction
-    from usersim.engine.core.user_turn_policy import UserTurnPolicy
+    from usersim.engine.core.user_turn_policy import UserTurn, UserTurnPolicy
     from usersim.engine.errors import ConfigError
     from usersim.engine.evaluator.scorers import ScorerFn, ScorerRegistrationError, register_scorer
     from usersim.engine.models_file import require_aliases, to_data_designer_kwargs, to_model_configs
@@ -128,6 +128,7 @@ __all__ = [
     "ProbeRegistrationError",
     "ToolCallingMixin",
     "ToolExecutionMixin",
+    "UserTurn",
     "UserTurnPolicy",
     "probe_description",
     "register_probe",
@@ -320,7 +321,7 @@ _EXPORTS: dict[str, tuple[str, ...]] = {
     "usersim.engine.core.tool_calls": ("parse_tool_call", "recover_tool_call"),
     "usersim.engine.core.translation": ("translate_search_query",),
     "usersim.engine.core.user_language": ("language_instruction",),
-    "usersim.engine.core.user_turn_policy": ("UserTurnPolicy",),
+    "usersim.engine.core.user_turn_policy": ("UserTurn", "UserTurnPolicy"),
     "usersim.engine.errors": ("ConfigError",),
     "usersim.engine.evaluator.scorers": ("ScorerFn", "ScorerRegistrationError", "register_scorer"),
     "usersim.taxonomy.capabilities": ("ALL_PROBES", "CapabilityDefinition", "EvidenceSource"),
