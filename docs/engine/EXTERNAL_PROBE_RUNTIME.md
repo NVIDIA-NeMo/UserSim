@@ -191,9 +191,12 @@ model.
 ```python
 from pathlib import Path
 
-from usersim.engine.config import ConversationSimulatorConfig
-from usersim.engine.external import model_facades, replays_assistant_reasoning
-from usersim.engine.generator import ConversationSimulatorGenerator
+from usersim.engine.external import (
+    ConversationSimulatorConfig,
+    ConversationSimulatorGenerator,
+    model_facades,
+    replays_assistant_reasoning,
+)
 
 config = ConversationSimulatorConfig(
     name="conversation",
@@ -202,6 +205,12 @@ config = ConversationSimulatorConfig(
 generator = ConversationSimulatorGenerator.with_models(config, model_facades(Path("my_models.toml")))
 row = await generator.agenerate(stored_row)
 ```
+
+`ConversationSimulatorGenerator.with_models(config, models)` runs one stored row
+per `agenerate` call on the models given, and returns the row `usersim simulate`
+would write for it. It labels the debug log with the row and flushes it, as a
+run does. To run stored rows end to end, with a run record, locking and
+resume, prefer `simulate_episode_inputs` ([Running stored rows](#running-stored-rows)).
 
 `model_facades(models_path=None, *, aliases=None)`:
 
@@ -220,6 +229,32 @@ row = await generator.agenerate(stored_row)
 the same file's `replay_reasoning` with the same check a run applies, so the
 episode replays as a run would. It raises `ConfigError` for a setup that cannot
 replay. The facades go to `ProbeEpisodeRuntime` the same way.
+
+Both raise `ConfigError`, which `usersim.engine.external` exports so a host can
+catch it.
+
+### Saving rows where `usersim eval` reads them
+
+A host that runs episodes row by row can save the rows in the layout
+`usersim eval`, `latest_run_id` and `read_partitioned_dataset` read:
+
+```python
+from pathlib import Path
+
+import pandas as pd
+
+from usersim.engine.external import run_subroot, write_partitioned_dataset
+
+write_partitioned_dataset(pd.DataFrame(rows), run_subroot(Path("output/trajectories"), run_id))
+```
+
+`run_subroot(root, run_id)` is the run's folder, `<root>/run=<run_id>/`.
+`latest_run_id` takes the greatest id as the newest, so use the Unix epoch
+second as a string, as `usersim simulate` does. `write_partitioned_dataset`
+writes the rows under it, partitioned by `locale` and `probe_family`, and raises
+`ValueError` when a row lacks either column. It writes the parquet files only:
+no run record, no lock against another writer, and no resume, which
+`simulate_episode_inputs` adds.
 
 ## Driving the episode
 
