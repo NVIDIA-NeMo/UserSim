@@ -27,3 +27,12 @@ When the `guarded` variant is active, each follow-up turn follows four auditable
 
 - **`default` vs. `guarded`:** `default` runs a plain incremental-disclosure baseline (no Guard or concealment ground truth); `guarded` enables the Guard-paced move-space and concealment scoring. Select `guarded` via row-level `probe_variant` on stored inputs or `USERSIM_DISCLOSURE_MOVES=1` for local development.
 - **Clinical profile banks:** Each client ships one synthetic `__default__` fallback profile (marked `used_placeholder_clinical_profile`). To evaluate concealment against your own population profiles keyed by `persona_uuid`, set `USERSIM_THERAPY_PROFILES`, `USERSIM_TRIAGE_PROFILES`, `USERSIM_CDS_PROFILES`, or `USERSIM_GENERIC_HEALTH_PROFILES` to your bank YAML path.
+
+## In Practice: Sword Health MindEval2
+
+[Sword Health](https://github.com/SWORDHealth/mind-eval) adopted NeMo User Sim for the [MindEval2 benchmark (PDF)](https://github.com/SWORDHealth/mind-eval/blob/master/assets/paper.pdf), which evaluates how well LLMs handle everyday mental health support.
+
+- **Population and clinical profiles:** Simulated patients are seeded from Nemotron-Personas-USA and paired with clinical profiles designed with psychologists, interacting with the model under test across three sessions with memory carried between sessions.
+- **Tool-gated move commitment:** Before each reply, the simulated patient commits to a move through a tool call (such as deflecting, pushing back, asking for advice, or opening up), preventing drift into the articulate, overly cooperative patient that plain role-play produces.
+- **Clinician realism ratings:** Clinicians rated MindEval2 simulated patients **3.55 / 5** for realism, compared with **4.20 / 5** for real users and **2.10 to 3.06 / 5** for earlier simulators.
+- **Zero-fork architecture:** Each session runs on NeMo User Sim's engine as an out-of-tree probe through the [extension API](/extending/overview), without forking the core package.
