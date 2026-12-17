@@ -67,7 +67,7 @@ usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/traj
 
 ## Scaling & Resumability
 
-NeMo User Sim is built on NeMo Data Designer's async task-queue execution engine so runs scale smoothly from 10-row smoke checks to thousands of multi-turn trajectories:
+NeMo User Sim is built on NeMo Data Designer's async task-queue execution engine so runs scale smoothly from 10-row smoke checks to large-scale multi-turn evaluation and synthetic data runs:
 
 - **Per-alias concurrency:** Tune `max_parallel_requests` independently on each row of your models TOML file (for example, higher concurrency against a self-hosted vLLM or NIM deployment alongside lower concurrency on a rate-limited frontier judge).
 - **Fault-tolerant resume:** Trajectories write atomically per locale under a file lock into Hive-partitioned Parquet (`run=<epoch>/locale=<X>/probe_family=<Y>/`). By default, re-running `usersim simulate` against the same `--out` directory resumes the latest run and skips rows already written.

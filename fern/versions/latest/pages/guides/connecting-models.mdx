@@ -36,7 +36,7 @@ usersim simulate --models "$MODELS" --locale en_US --num-rows 20 --out output/tr
 | Alias | Required By | Purpose |
 |---|---|---|
 | `user_model` | `simulate` | Plays the persona-grounded simulated user |
-| `assistant_model` | `simulate` | The model under test |
+| `assistant_model` | `simulate` | The model or agent being evaluated, or the open-weight teacher/policy model in synthetic data runs |
 | `judge_model` | `simulate` | In-sim user-turn gate and per-turn assistant quality judge |
 | `api_response_model` | `tool_calling` | Simulates API responses for valid tool calls (`max_tokens = 16384` recommended) |
 | `summary_model` | Optional (`simulate`) | Context summaries, early-stop checks, capitulation checks, and India-variant translation (falls back to `user_model`) |

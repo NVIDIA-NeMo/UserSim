@@ -614,10 +614,10 @@ export function WelcomePreview() {
             <i aria-hidden="true" />
             NVIDIA NeMo User Sim
           </div>
-          <div className="us-hero-sim__title">Test your AI agent on thousands of simulated people</div>
+          <div className="us-hero-sim__title">Evaluate and improve models and agents with millions of simulated people</div>
           <div className="us-hero-sim__sub">
-            Census-grounded users from around the world talk to your model, and a judge grades each conversation. Click a country on the globe to
-            hear from someone there.
+            Census-grounded users from around the world hold multi-turn conversations with your model or agent to uncover capability gaps and generate
+            diverse training data. Click a country to inspect a trajectory.
           </div>
         </div>
         <div className="us-hero-sim__legend">
@@ -677,7 +677,7 @@ export function WelcomePreview() {
               <span className="us-hero-sim__badge" style={{ background: "#f87171" }}>
                 A
               </span>
-              <span>Your agent</span>
+              <span>Model / agent</span>
               {reply && (
                 <span className="us-hero-sim__amodel" title={`An example reply from ${reply.model}${replyText?.cut || replyTr?.cut ? ", shortened for this card" : ""}`}>
                   e.g. {reply.model}
@@ -719,7 +719,7 @@ export function WelcomePreview() {
                 )}
               </>
             ) : (
-              <div className="us-hero-sim__amsg">The model under test answers here.</div>
+              <div className="us-hero-sim__amsg">The model or agent answers here.</div>
             )}
           </div>
         </div>

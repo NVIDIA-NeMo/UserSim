@@ -892,7 +892,7 @@ export function drawAgent(g: CanvasRenderingContext2D, ax: number, ay: number, p
   } else monoText(g, "A", ax, fy + r * 0.3, { px: Math.round(r * 0.85), w: 800, c: C.agent, al: "center" });
 
   const top = o.labelsAbove ? fy - r * 1.5 - 4 : 0;
-  monoText(g, o.label ?? "YOUR AGENT", ax, o.labelsAbove ? top - 13 : fy + r + 14, { px: 9.5, c: C.dim, al: "center" });
+  monoText(g, o.label ?? "MODEL / AGENT", ax, o.labelsAbove ? top - 13 : fy + r + 14, { px: 9.5, c: C.dim, al: "center" });
   const st: Partial<Record<AgentPhase, [string, string]>> = { read: ["READING", C.user], think: ["THINKING", C.dim], write: ["WRITING", C.agent] };
   const s = st[phase];
   if (s) monoText(g, s[0], ax, o.labelsAbove ? top : fy + r + 27, { px: 9, w: 700, c: s[1], al: "center" });
