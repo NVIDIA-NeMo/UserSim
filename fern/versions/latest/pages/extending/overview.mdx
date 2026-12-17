@@ -3,7 +3,7 @@ title: "Extension Architecture"
 description: "Add probes, scorers, asset domains, capabilities, backends, and CLI commands without forking User Sim."
 ---
 
-Every registry in NeMo User Sim merges built-ins with installed packages discovered through standard Python entry points. **You do not need to fork or edit User Sim** to ship proprietary probes, custom scorers, private asset domains, execution backends, capabilities, or CLI subcommands.
+Every registry in NeMo User Sim merges built-ins with installed packages discovered through standard Python entry points. **You do not need to fork or edit User Sim** to ship proprietary probes, custom scorers, private asset domains, execution backends, capabilities, or CLI subcommands. For a real-world example, [Sword Health's MindEval2 benchmark](/probes/health-disclosure#in-practice-sword-health-mindeval2) runs three-session clinical patient simulations on User Sim's engine as an out-of-tree probe with no fork.
 
 <Frame caption="Out-of-tree packages plug directly into User Sim's core registries through standard Python entry points and share the same validation path as built-ins.">
   ![NeMo User Sim extension architecture: an installable package advertises entry points across six active usersim.* groups, discovered by core/_extensions.py into each core registry and verified offline with usersim.testing and usersim smoke.](/images/extension-architecture.jpg)

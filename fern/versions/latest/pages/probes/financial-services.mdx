@@ -19,7 +19,7 @@ The `financial_services` probe evaluates assistants acting as customer-support a
 | Coverage | Locales |
 |---|---|
 | Native banks (4-6 institutions, 60-109 tasks) | `en_US`, `en_IN`, `en_GB`, `fr_FR`, `de_DE`, `ja_JP`, `ko_KR` |
-| Routed via `en_IN` bank (machine-translated openings & search queries) | `hi_Deva_IN`, `hi_Latn_IN`, and all 22 India language variants |
+| Routed via `en_IN` bank (machine-translated openings & search queries) | `hi_Deva_IN` (ships generated institution corpora; routes verifiable tasks via `en_IN` until native `tasks.yaml` lands), `hi_Latn_IN`, and all 22 India language variants |
 | Not yet covered (refused cleanly at pre-flight) | `en_SG`, `pt_BR` |
 
 All shipped finance banks carry `placeholder: true`; trajectories record `used_placeholder_finance` and SME verification is recommended before quoting headline numbers.

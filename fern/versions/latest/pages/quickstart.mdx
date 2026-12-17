@@ -57,9 +57,9 @@ usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/traj
 
 Both runs preserve each stored row's identifier as `input_id` so trajectories pair cleanly across setups.
 
-## 4. Curate Training Data (Offline)
+## 4. Curate Synthetic Training Data (Offline)
 
-Turn the same trajectories into a filtered dataset with a funnel manifest recording why each row passed or dropped:
+Turn trajectories from an open-weight synthetic-data run into a filtered training dataset with a funnel manifest recording why each row passed or dropped:
 
 ```bash
 usersim select --trajectories output/trajectories \

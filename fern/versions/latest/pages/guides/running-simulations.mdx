@@ -58,7 +58,7 @@ usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/traj
 | `--dry-run` | Resolve models, probe mix, assets, and persona status, then exit before any network call |
 | `--probe-option LABEL.SETTING=VALUE` | Pass validated settings to a probe (repeatable; e.g., `financial_services.tier_mix=0.3`) |
 | `--max-turns N` | Maximum user-assistant turns per conversation |
-| `--no-assistant-judge` | Disable the per-turn in-sim assistant quality judge (useful for high-throughput training runs) |
+| `--no-assistant-judge` | Disable the per-turn in-sim assistant quality judge (changes reactive frustration, which then reacts only to response-shape checks rather than judge verdicts) |
 | `--no-store-reasoning` | Omit `reasoning_content` from saved trajectories and downstream exports |
 | `--backend NAME` | Route execution through a registered `usersim.backends` execution backend (default `local`) |
 | `--assets-dir PATH` | Pin asset resolution strictly to a custom directory for all probes in the run |

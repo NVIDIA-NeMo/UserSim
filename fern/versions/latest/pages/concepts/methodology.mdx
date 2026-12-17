@@ -7,13 +7,14 @@ NeMo User Sim treats user simulation as a measurement instrument: start from a c
 
 ## Why This Problem Is Hard
 
-Teams building models and agents face three compounding challenges:
+Teams building models and agents face four compounding challenges:
 
-- **The cold-start problem:** you need realistic user traffic to find failures and improve your model, but you have no traffic before launch, and early adopters rarely reflect your target population.
+- **The benchmark-gaming ("benchmaxing") problem:** static benchmarks with small, fixed prompt sets are easy to memorize and overfit, creating high leaderboard numbers that fail to predict real-world model or agent behavior. Sampling dynamically from millions of distinct personas across languages, backgrounds, and interaction styles makes capability evaluations far harder to game.
+- **The cold-start problem:** you need realistic user traffic to uncover failures and improve your model, but you have no traffic before launch, and early adopters rarely reflect your target population.
 - **The coverage problem:** even with production traffic, real logs under-represent rare high-stakes agentic workflows, adversarial multi-turn pressure, low digital literacy users, and languages you have not launched in yet.
-- **The multilingual and sovereign-AI challenge:** building models outside English requires testing how different demographics within a country interact in their own language and institutional context.
+- **The multilingual and sovereign-AI challenge:** building models outside English requires testing how different demographics within a country interact in their own language and institutional context, and generating diverse synthetic training data to close the capability gaps those evaluations expose.
 
-Static benchmarks freeze tasks first and bolt on generic prompts. Prompting an LLM to "act as a user" produces unrealistically polite, articulate, homogeneous transcripts. NeMo User Sim instead pairs census-grounded personas from [Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas) with a general-purpose multi-turn probe engine.
+Static benchmarks freeze tasks first and bolt on generic prompts. Prompting an LLM to "act as a user" produces unrealistically polite, articulate, homogeneous transcripts. NeMo User Sim instead pairs population-scale census-grounded personas from [Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas) with a general-purpose multi-turn probe engine for both dynamic evaluation and targeted synthetic data generation.
 
 ## Behavioral Realism
 
