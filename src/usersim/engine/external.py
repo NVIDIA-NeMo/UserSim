@@ -168,65 +168,88 @@ def simulate_episode_inputs(
     )
 
 
-def trajectory_frame(rows: Sequence[Mapping[str, Any]]):
+def trajectory_frame(rows: Sequence[Mapping[str, Any]], *, config: ConversationSimulatorConfig | None = None):
     """The rows a host ran, saved as ``simulate_episode_inputs`` saves them, for ``write_partitioned_dataset``.
 
     ``rows`` are what ``ConversationSimulatorGenerator.agenerate`` or
-    ``ProbeEpisodeRuntime.finalize`` returned. ``usersim_config``, the full
-    ``persona`` and the stored-episode column are left out, as a run leaves
-    them out of its trajectories. The columns the simulator writes (the core
-    columns, the configured column and the ``output_columns`` of the probes the
-    row's ``usersim_config`` names, or of every registered probe for a row
-    without one) keep their values as they are, so a probe's list
-    columns stay lists. Any other column came with the stored row, and is
+    ``ProbeEpisodeRuntime.finalize`` returned. Each row is first taken as plain
+    Python, as ``simulate_episode_inputs`` takes it: a row read back from
+    Parquet holds numpy values, and NaN or ``pd.NA`` for an empty cell, which
+    becomes None. ``usersim_config``, the full persona (``persona``, or the
+    config's ``persona_column``) and the stored-episode column are left out,
+    as a run leaves them out of its trajectories. The columns the simulator
+    writes (the core columns, the configured column and the ``output_columns``
+    of the probes the row's ``usersim_config`` names, or of every registered
+    probe for a row without one) keep their values as they are, so a probe's
+    list columns stay lists. Any other column came with the stored row, and is
     saved as JSON text when its values are not all of one plain type (``str``,
     ``bool``, ``float``, or an ``int`` within 64 bits), as
     ``simulate_episode_inputs`` saves a stored column: Parquet cannot hold an
-    empty mapping or a mix of types. Rows read back from Parquet may hold numpy
-    values; they are taken as plain Python, as ``simulate_episode_inputs``
-    takes them. Returns a pandas ``DataFrame``; the rows themselves are not
-    changed.
+    empty mapping or a mix of types. Returns a pandas ``DataFrame``; the rows
+    themselves are not changed.
+
+    A row without its ``usersim_config`` (a ``finalize`` row from a runtime
+    built directly, say) is read with ``config``, the run's
+    ``ConversationSimulatorConfig``: pass it when the run sets a
+    ``persona_column`` other than ``persona`` or a ``probes`` list, or that
+    persona is saved and every registered probe's columns are kept as they are.
+    Raises ``ValueError`` for a stored column holding a value JSON cannot
+    represent (a datetime, ``Decimal`` or bytes), as ``simulate_episode_inputs``
+    refuses such a row.
     """
     import json
 
     import pandas as pd
 
-    from usersim.cli._inputs import _json_columns, _plain
     from usersim.engine.core.columns import CORE_RESULT_COLUMNS
     from usersim.engine.core.episode_input import EPISODE_INPUT_COLUMN
+    from usersim.engine.core.missing import none_for_missing
     from usersim.engine.core.probes import declared_output_columns
+    from usersim.engine.core.storage import json_text_columns, plain_values
 
+    # Plain Python first, as a run of stored rows takes them: a row read back
+    # from Parquet holds numpy arrays and scalars, and NaN or pd.NA for an
+    # empty cell, which is None here.
+    rows = [none_for_missing(plain_values(dict(row))) for row in rows]
     # A row's usersim_config names the probes of its run, as a run declares
     # their columns; a row without one does not say, so every registered
     # probe's columns count for it.
-    # Plain Python first, as a run of stored rows takes them: a row read back
-    # from Parquet holds numpy arrays and scalars.
-    rows = [_plain(dict(row)) for row in rows]
     written = set(CORE_RESULT_COLUMNS)
+    left_out = {"usersim_config", "persona", EPISODE_INPUT_COLUMN}
     seen: set[tuple[str, ...] | None] = set()
+    fallback = config.model_dump(mode="json") if config is not None else None
     for row in rows:
-        config = row.get("usersim_config")
+        settings = row.get("usersim_config")
+        if not isinstance(settings, Mapping):
+            settings = fallback
         probes = None
-        if isinstance(config, Mapping):
-            if isinstance(config.get("name"), str):
-                written.add(config["name"])
-            probes = tuple(sorted(config.get("probes") or ())) or None
+        if isinstance(settings, Mapping):
+            if isinstance(settings.get("name"), str):
+                written.add(settings["name"])
+            if isinstance(settings.get("persona_column"), str):
+                left_out.add(settings["persona_column"])
+            probes = tuple(sorted(settings.get("probes") or ())) or None
         if probes not in seen:
             seen.add(probes)
             written.update(declared_output_columns(probes))
-    left_out = {"usersim_config", "persona", EPISODE_INPUT_COLUMN}
     kept = [{key: value for key, value in row.items() if key not in left_out} for row in rows]
-    as_json = _json_columns([{key: value for key, value in row.items() if key not in written} for row in kept])
+    as_json = json_text_columns([{key: value for key, value in row.items() if key not in written} for row in kept])
     columns = list(dict.fromkeys(key for row in kept for key in row))
 
-    def saved(column: str, value: Any) -> Any:
-        return json.dumps(value, ensure_ascii=False) if column in as_json and value is not None else value
+    def saved(row: Mapping[str, Any], column: str) -> Any:
+        value = row.get(column)
+        if column not in as_json or value is None:
+            return value
+        try:
+            return json.dumps(value, ensure_ascii=False)
+        except (TypeError, ValueError) as error:
+            raise ValueError(
+                f"row {row.get('trajectory_id')!r}: column {column!r} holds a value JSON cannot represent: {error}"
+            ) from None
 
     # Object columns keep each value as it is: an int column with a missing
     # value is not turned into floats.
-    return pd.DataFrame(
-        {column: pd.Series([saved(column, row.get(column)) for row in kept], dtype=object) for column in columns}
-    )
+    return pd.DataFrame({column: pd.Series([saved(row, column) for row in kept], dtype=object) for column in columns})
 
 
 def model_facades(models_path: Path | None = None, *, aliases: Sequence[str] | None = None) -> dict[str, Any]:

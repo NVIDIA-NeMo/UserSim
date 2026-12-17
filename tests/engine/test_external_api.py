@@ -287,7 +287,8 @@ async def test_the_saved_rows_have_the_columns_and_value_kinds_of_a_stored_rows_
 
 
 def test_rows_read_back_from_parquet_are_taken_as_plain_python(tmp_path) -> None:
-    """A row read back from Parquet holds numpy arrays (the config's probes, a list column) and numpy scalars."""
+    """A row read back from Parquet holds numpy arrays (the config's probes, a list column), numpy scalars, and NaN
+    for an empty cell, which is saved as missing rather than turning its column into JSON text."""
     rows = [
         {
             "trajectory_id": f"t{i}",
@@ -298,11 +299,14 @@ def test_rows_read_back_from_parquet_are_taken_as_plain_python(tmp_path) -> None
                 "probes": ["general_open_ended", "safety_chat_pressure"],
             },
             "reframings_used": ["a", "b"],
+            "seed_name": "alpha" if i == 0 else None,
+            "seed_meta": {"k": "v"} if i == 0 else None,
         }
         for i in range(2)
     ]
     pd.DataFrame(rows).to_parquet(tmp_path / "rows.parquet")
     restored = pd.read_parquet(tmp_path / "rows.parquet").to_dict("records")
+    assert restored[1]["seed_name"] != restored[1]["seed_name"]  # NaN, as pandas reads an empty string cell
     restored[0]["seed_count"], restored[1]["seed_count"] = np.int64(7), np.int64(8)
 
     external.write_partitioned_dataset(
@@ -310,10 +314,98 @@ def test_rows_read_back_from_parquet_are_taken_as_plain_python(tmp_path) -> None
     )
 
     read = usersim.extension.read_partitioned_dataset(tmp_path, run="1800000000").sort_values("trajectory_id")
-    assert [(list(r["reframings_used"]), r["seed_count"]) for r in read.to_dict("records")] == [
-        (["a", "b"], 7),
-        (["a", "b"], 8),
+    saved = [
+        (list(r["reframings_used"]), r["seed_count"], r["seed_name"], r["seed_meta"]) for r in read.to_dict("records")
     ]
+    assert saved[0] == (["a", "b"], 7, "alpha", '{"k": "v"}')
+    assert saved[1][:2] == (["a", "b"], 8)
+    assert all(pd.isna(value) for value in saved[1][2:])
+
+
+def test_a_custom_persona_column_is_left_out(tmp_path) -> None:
+    """The full persona is left out under whatever name the config gives it."""
+    row = {
+        "trajectory_id": "t1",
+        "locale": "en_US",
+        "probe_family": "p",
+        "usersim_config": {"name": "conversation_messages", "persona_column": "user_profile"},
+        "user_profile": {"first_name": "Ada", "hobbies": {}},
+    }
+
+    external.write_partitioned_dataset(external.trajectory_frame([row]), external.run_subroot(tmp_path, "1800000000"))
+
+    read = usersim.extension.read_partitioned_dataset(tmp_path, run="1800000000")
+    assert "user_profile" not in read.columns
+
+
+#: One tool a ``tool_calling`` episode offers its assistant, which the scripted assistant then calls.
+_WEATHER_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "get_weather",
+        "description": "Get the current weather for a city.",
+        "parameters": {
+            "type": "object",
+            "properties": {"city": {"type": "string"}},
+            "required": ["city"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+async def test_a_probe_that_simulates_tool_responses_aborts_its_row_without_the_model() -> None:
+    """Without ``api_response_model``, a ``tool_calling`` row whose assistant calls a tool is aborted, naming it."""
+    config = external.ConversationSimulatorConfig(name="conversation_messages", locale="en_US", max_turns=2)
+    scripted = {alias: ScriptedModel(role) for alias, role in {**_ROLES, "api_response_model": "api"}.items()}
+    runtime = external.ProbeEpisodeRuntime(
+        probe_type="tool_calling",
+        persona={"first_name": "Ana", "last_name": "Souza", "age": 35, "city": "Austin"},
+        locale="en_US",
+        language="English",
+        models=scripted,
+        config=config,
+        data={"theme": {"type": "weather", "description": "Check the weather."}, "tools": [_WEATHER_TOOL]},
+    )
+    row = runtime.preamble.to_row()
+    without = {alias: ScriptedModel(role) for alias, role in _ROLES.items()}
+
+    ran = await external.ConversationSimulatorGenerator.with_models(config, without).agenerate(row)
+
+    outcome = json.loads(ran["simulation_outcome"])
+    assert (outcome["status"], outcome["failure_class"]) == ("failed", "scenario_aborted")
+    assert "api_response_model" in outcome["failure_detail"]
+    with_it = await external.ConversationSimulatorGenerator.with_models(config, scripted).agenerate(row)
+    assert json.loads(with_it["simulation_outcome"])["status"] != "failed"
+
+
+async def test_a_hosted_row_without_its_config_is_read_with_the_runs() -> None:
+    """A ``finalize`` row from a runtime built directly carries no ``usersim_config``; ``config`` names its persona
+    column, so the full persona is still left out."""
+    from usersim.testing import hosted_parity_report
+
+    config = external.ConversationSimulatorConfig(
+        name="conversation_messages", locale="en_US", max_turns=2, persona_column="user_profile"
+    )
+    report = await hosted_parity_report(
+        "general_open_ended", config=config, persona={"first_name": "Ana", "last_name": "Souza", "age": 35}
+    )
+    assert "usersim_config" not in report.hosted_row and "user_profile" in report.hosted_row
+
+    frame = external.trajectory_frame([report.hosted_row], config=config)
+
+    assert "user_profile" not in frame.columns
+    assert report.hosted_row["trajectory_id"] in set(frame["trajectory_id"])
+
+
+def test_a_stored_value_json_cannot_represent_is_refused_by_name() -> None:
+    """As ``simulate_episode_inputs`` refuses such a row: a clear error naming the row and column, not a TypeError."""
+    import datetime
+
+    rows = [{"trajectory_id": "t1", "locale": "en_US", "probe_family": "p", "seed_at": datetime.datetime(2026, 1, 1)}]
+
+    with pytest.raises(ValueError, match=r"'t1'.*'seed_at'.*JSON cannot represent"):
+        external.trajectory_frame(rows)
 
 
 def test_without_the_helper_an_empty_mapping_is_refused(tmp_path) -> None:

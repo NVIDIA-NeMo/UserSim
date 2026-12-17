@@ -262,6 +262,13 @@ config makes Parquet refuse the write. Each row keeps its own `trajectory_id`;
 `simulate_episode_inputs` gives each row a new one and keeps the stored id as
 `input_id`.
 
+Rows from a `ProbeEpisodeRuntime` built directly carry no `usersim_config`, so
+pass the run's config, as in `trajectory_frame(rows, config=config)`. Without
+it, a persona kept under a custom `persona_column` would be saved. Call it once
+on all of a run's rows: whether a stored column is saved as JSON text is
+decided from the rows of one call. A stored value JSON cannot represent (a
+datetime, say) raises `ValueError`, as `simulate_episode_inputs` refuses it.
+
 `run_subroot(root, run_id)` is the run's folder, `<root>/run=<run_id>/`.
 `latest_run_id` takes the greatest id as the newest, so use the Unix epoch
 second as a string, as `usersim simulate` does. `write_partitioned_dataset`

@@ -118,19 +118,6 @@ def load_episode_inputs(path: str | Path) -> list[dict[str, Any]]:
     raise ValueError(f"expected a .jsonl or .parquet file, got {path}")
 
 
-def _plain(value: Any) -> Any:
-    """Plain Python for a row built in memory, which may hold numpy values."""
-    if isinstance(value, Mapping):
-        return {key: _plain(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_plain(item) for item in value]
-    if isinstance(value, str):
-        return str(value)
-    if hasattr(value, "tolist"):
-        return _plain(value.tolist())
-    return value
-
-
 def prepare_episode_inputs(
     rows: list[Mapping[str, Any]],
     *,
@@ -149,6 +136,7 @@ def prepare_episode_inputs(
     from usersim.engine.config import ConversationSimulatorConfig
     from usersim.engine.core.episode_input import EPISODE_INPUT_COLUMN
     from usersim.engine.core.probes import resolve_probe
+    from usersim.engine.core.storage import plain_values
 
     if not rows:
         raise ValueError("no rows to run")
@@ -157,7 +145,7 @@ def prepare_episode_inputs(
     for i, raw in enumerate(rows):
         if not isinstance(raw, Mapping):
             raise ValueError(f"row {i} is not a mapping")
-        row = _plain(dict(raw))
+        row = plain_values(dict(raw))
         stored_id = row.get("trajectory_id")
         if not isinstance(stored_id, str) or not stored_id:
             raise ValueError(f"row {i} has no trajectory_id; each stored row needs its own")
@@ -602,33 +590,6 @@ def _column_config(inputs: EpisodeInputs, locale: str, models: Any):
     )
 
 
-#: Value types a stored column added back to the saved rows keeps as they are.
-_PLAIN_TYPES = frozenset({str, bool, int, float})
-
-
-def _json_columns(rows: list[dict[str, Any]]) -> set[str]:
-    """The stored columns a run saves as JSON text, chosen from all of an invocation's rows.
-
-    A column is saved as it is when every value present is of one plain type
-    (``str``, ``bool``, ``float``, or an ``int`` within 64 bits). Anything else,
-    a nested value or a mix such as an ``int`` beside a ``float``, would be
-    converted or refused by Arrow, so it is saved as JSON text, which keeps
-    every value exactly. The choice depends only on the stored rows, so every
-    invocation over the same rows, a resume included, saves a column the same
-    way.
-    """
-    kinds: dict[str, set[type]] = {}
-    oversized: set[str] = set()
-    for row in rows:
-        for key, value in row.items():
-            if value is None:
-                continue
-            kinds.setdefault(key, set()).add(type(value))
-            if type(value) is int and not -(2**63) <= value < 2**63:
-                oversized.add(key)
-    return {key for key, types in kinds.items() if key in oversized or len(types) != 1 or not types <= _PLAIN_TYPES}
-
-
 def _as_saved_rows(df, stored: dict[str, tuple[dict[str, Any], str]], json_columns: set[str]):
     """The rows a run saves.
 
@@ -689,6 +650,7 @@ def simulate_inputs_to_dataset(
     from usersim.cli._pipeline import build_inputs_config_builder
     from usersim.engine.core.manifest import write_simulator_manifest
     from usersim.engine.core.storage import (
+        json_text_columns,
         publish_new_run,
         run_started_at,
         run_write_lock,
@@ -715,7 +677,7 @@ def simulate_inputs_to_dataset(
     # setup appears meanwhile, so they never split across two runs.
     run_id: str | None = matching
     resumed = matching is not None
-    json_columns = _json_columns(inputs.rows)
+    json_columns = json_text_columns(inputs.rows)
     written = 0
     requested: Counter[str] = Counter()
     for locale, group in by_locale.items():

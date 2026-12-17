@@ -642,6 +642,46 @@ def write_run_locales_partition(
     return subroot
 
 
+def plain_values(value: Any) -> Any:
+    """``value`` as plain Python: a row built in memory, or read back from Parquet, may hold numpy values."""
+    if isinstance(value, Mapping):
+        return {key: plain_values(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [plain_values(item) for item in value]
+    if isinstance(value, str):
+        return str(value)
+    if hasattr(value, "tolist"):
+        return plain_values(value.tolist())
+    return value
+
+
+#: Value types a stored column added back to the saved rows keeps as they are.
+_PLAIN_TYPES = frozenset({str, bool, int, float})
+
+
+def json_text_columns(rows: Sequence[Mapping[str, Any]]) -> set[str]:
+    """The stored columns a run saves as JSON text, chosen from all of an invocation's rows.
+
+    A column is saved as it is when every value present is of one plain type
+    (``str``, ``bool``, ``float``, or an ``int`` within 64 bits). Anything else,
+    a nested value or a mix such as an ``int`` beside a ``float``, would be
+    converted or refused by Arrow, so it is saved as JSON text, which keeps
+    every value exactly. The choice depends only on the stored rows, so every
+    invocation over the same rows, a resume included, saves a column the same
+    way. A missing value is None: one read back as NaN counts as a float.
+    """
+    kinds: dict[str, set[type]] = {}
+    oversized: set[str] = set()
+    for row in rows:
+        for key, value in row.items():
+            if value is None:
+                continue
+            kinds.setdefault(key, set()).add(type(value))
+            if type(value) is int and not -(2**63) <= value < 2**63:
+                oversized.add(key)
+    return {key for key, types in kinds.items() if key in oversized or len(types) != 1 or not types <= _PLAIN_TYPES}
+
+
 def run_subroot(root: str | Path, run_id: str) -> Path:
     """Return the on-disk path for a single run's data:
     ``<root>/run=<run_id>/`` for real runs, or ``<root>/`` itself
