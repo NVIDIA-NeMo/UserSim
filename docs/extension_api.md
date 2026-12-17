@@ -43,6 +43,7 @@ does not load the conversation loop.
 | `LocalePromptPack` | A probe's prompts by locale; constructing one fails when a locale it is given has no prompt |
 | `BankLoadError` | Raised when a `BankBackedProbe` cannot load its bank |
 | `UserTurnPolicy` | What a probe changes about how the loop writes and checks user turns, returned by its `user_turn_policy` hook |
+| `UserTurn` | A user turn a probe wrote itself, returned by its `run_user_turn` hook in place of the loop's own: `text`, then keyword-only `end` to end the conversation after it (with no text, silently), a `metadata` record and an optional `speaker`, both kept in `conversation_metadata["user_turns"]` |
 | `probe_description` | The `description` of the probe registered under a label, or empty when no installed probe holds it, so a report can describe a stored row's probe |
 
 ### Conversations and outcomes

@@ -74,7 +74,7 @@ from usersim.engine.core.outcomes import (
     placeholder_warning_kind_problem,
 )
 from usersim.engine.core.user_language import ROMANIZED_LOCALES, _is_non_ascii_locale
-from usersim.engine.core.user_turn_policy import UserTurnPolicy
+from usersim.engine.core.user_turn_policy import UserTurn, UserTurnPolicy
 
 logger = logging.getLogger("usersim.engine")
 
@@ -156,6 +156,7 @@ class ProbeAdapter(Protocol):
     on_followup_failure(state, error_kind) -> str
     allow_early_stop_at_turn(turn_idx, state) -> bool
     is_capitulation_detected(state) -> bool
+    run_user_turn(state, turn_idx) -> UserTurn | None
     user_turn_policy() -> UserTurnPolicy
     snapshot_turn_state() -> Any
     restore_turn_state(snapshot) -> None
@@ -816,6 +817,33 @@ class BaseProbe:
         the stop decision.
         """
         return False
+
+    async def run_user_turn(self, state: Any, turn_idx: int) -> UserTurn | None:
+        """The user's turn ``turn_idx``, written by the probe, or None for the loop's own.
+
+        For a probe whose simulated user is more than one prompt, such as an
+        agent that commits a move through a tool call and then writes its words.
+        ``turn_idx`` is 0 for the opening and ``n`` for the reply to the
+        assistant's ``n``-th reply, as in ``user_judge_ratings``. The loop asks
+        for the opening when ``get_verbatim_first_user_turn`` gives none, and for
+        each later turn after the assistant's reply, before it would write one.
+
+        A returned ``UserTurn`` takes the place of the loop's turn: its text is
+        the user's message as written (the opening is preceded by
+        ``user_context`` as any opening is), and the loop's prompt, user-turn
+        judge, early-stop check and frustration are skipped for that turn. The
+        loop records it in ``state.metadata["user_turns"]``, and ``end`` ends the
+        conversation after it. After the assistant's last turn the hook is asked
+        only when ``user_turn_policy().user_replies_after_last_turn`` is set.
+
+        The probe's own model calls go through ``acall_llm`` with
+        ``self._models``, so a hosted run sees them as the user's activations. A
+        ``ContextWindowError`` fails the row against the alias it names; any
+        other exception propagates. Anything returned but a ``UserTurn`` or None
+        raises ``TypeError``. The default returns None: the loop writes every
+        turn.
+        """
+        return None
 
     def user_turn_policy(self) -> UserTurnPolicy:
         """What this probe changes about the loop, read once per trajectory; the default changes nothing."""

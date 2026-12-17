@@ -47,6 +47,7 @@ mixin that adds them.
 | `user_context` | turn 1: a line the assistant's app attaches, such as the date and where the user is, opening the first user message the assistant sees |
 | `format_gate_prompt` | judging a generated user turn before accepting it |
 | `format_followup_user_instructions` | turns after the first |
+| `run_user_turn` | every user turn, opening included unless a bank supplies it: a `UserTurn` the probe wrote replaces the loop's turn, or None for the loop's own; after the assistant's last turn only when `user_turn_policy` says the user replies there |
 | `on_followup_failure` | a follow-up turn fails its gate |
 | `get_tools_for_assistant` | tool-using probes |
 | `transform_assistant_history` | every assistant call: the copy of the history the assistant sees, which may differ from the stored transcript |
@@ -56,7 +57,7 @@ mixin that adds them.
 | `format_assistant_judge_prompt` | in-sim assessment of the assistant turn, unless the run switches the assistant judge off |
 | `is_capitulation_detected` | pressure probes checking for a flip |
 | `allow_early_stop_at_turn` | deciding whether the conversation may end |
-| `user_turn_policy` | once per trajectory: whether earlier replies may be summarized for context management, whether the last follow-ups may wrap up, which filter phrases the user may write, which names the script check skips, a check each generated opening must pass before the gate, and whether the user sees that the assistant used its tools |
+| `user_turn_policy` | once per trajectory: whether earlier replies may be summarized for context management, whether the last follow-ups may wrap up, which filter phrases the user may write, which names the script check skips, a check each generated opening must pass before the gate, whether the user sees that the assistant used its tools, and whether the user replies after the assistant's last turn |
 | `seed_state_metadata` | recording bank/seed provenance on the row |
 | `build_result_extras` | adding probe-specific columns to the trajectory, each declared in the class's `output_columns` |
 | `should_succeed` | the end of the conversation: whether the probe completed its protocol; `False` fails the row |
@@ -97,17 +98,18 @@ probe's scorer. Write it during the run, for example in `after_assistant_turn`:
 the metadata is serialized before `build_result_extras` runs, so anything added
 there is lost.
 
-The conversation loop writes eight keys of its own there, listed with what each
+The conversation loop writes eleven keys of its own there, listed with what each
 holds in `RESERVED_METADATA_KEYS` (`core/simulation.py`): `user_judge_ratings`,
 `assistant_judge_ratings`, `frustration_events`, `capitulation_checks`,
-`stopped_on_capitulation`, `capitulated_at_turn`, `user_followup_retries` and
-`early_stop`. A probe reads them and writes keys of its own;
+`stopped_on_capitulation`, `capitulated_at_turn`, `user_followup_retries`,
+`early_stop`, and for a probe that writes its user's turns `user_turns`,
+`user_ended` and `user_ended_at_turn`. A probe reads them and writes keys of its own;
 `assert_probe_conforms` reads a probe's classes and reports any that write a
 reserved key.
 
-Six hooks can reach a model, and the loop awaits them: `get_verbatim_first_user_turn`,
-`format_followup_user_instructions`, `after_assistant_turn`, `is_capitulation_detected`,
-`execute_tool_call` and `run_dispatch`. Declare an override of any of these with
+Seven hooks can reach a model, and the loop awaits them: `get_verbatim_first_user_turn`,
+`format_followup_user_instructions`, `run_user_turn`, `after_assistant_turn`,
+`is_capitulation_detected`, `execute_tool_call` and `run_dispatch`. Declare an override of any of these with
 `async def`. `usersim.testing.assert_probe_conforms` reports a plain `def` override,
 which would otherwise raise partway through a conversation.
 

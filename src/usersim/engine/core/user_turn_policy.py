@@ -5,14 +5,15 @@
 
 A probe returns a :class:`UserTurnPolicy` from ``user_turn_policy()``. The
 defaults are the loop's own behaviour, so a probe that keeps them changes
-nothing.
+nothing. A probe that writes its user's turns itself returns a
+:class:`UserTurn` from ``run_user_turn``.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import KW_ONLY, dataclass, field
 from functools import cache
 from typing import Any
 
@@ -41,11 +42,51 @@ class UserTurnPolicy:
     #: after tool results opens with ``(after using its tools)``, and no tool name,
     #: argument or result is shown.
     show_tool_use: bool = False
+    #: Whether the user speaks once more after the assistant's last turn. Only the probe's
+    #: ``run_user_turn`` is asked for that reply; the loop's own follow-up never runs there.
+    user_replies_after_last_turn: bool = False
 
     def without_ignored_names(self, text: str) -> str:
         """``text`` with ``script_check_ignores`` removed, for the script check."""
         names = tuple(name for name in self.script_check_ignores if name)
         return _names_pattern(names).sub(" ", text) if names else text
+
+
+@dataclass(frozen=True)
+class UserTurn:
+    """A user turn the probe wrote itself, returned by ``run_user_turn`` in place of the loop's own.
+
+    The loop appends ``text`` as the user's message, as written, and skips its
+    follow-up prompt, user-turn judge, early-stop check and frustration for the
+    turn. A turn that doesn't end the conversation must have text. Every field
+    after ``text`` is keyword-only, so ``UserTurn("hi", {...})`` can't put a record
+    into ``end`` and end the conversation by mistake.
+    """
+
+    #: What the user says. When the turn ends the conversation it may be None or
+    #: empty: the conversation then ends without another user message.
+    text: str | None = None
+    _: KW_ONLY
+    #: Whether the user ends the conversation with this turn. The assistant is not called again.
+    end: bool = False
+    #: This turn's record, kept in ``conversation_metadata["user_turns"]`` with the turn.
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+    #: Who speaks, for a probe with several users, kept with the turn's record. The
+    #: message stays ``{"role": "user", "content": text}``; a probe that wants the
+    #: assistant to see the speaker writes it into ``text``.
+    speaker: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.text is not None and not isinstance(self.text, str):
+            raise TypeError(f"UserTurn.text must be a str or None, not {type(self.text).__name__}")
+        if not isinstance(self.end, bool):
+            raise TypeError(f"UserTurn.end must be a bool, not {type(self.end).__name__}")
+        if not isinstance(self.metadata, Mapping):
+            raise TypeError(f"UserTurn.metadata must be a mapping, not {type(self.metadata).__name__}")
+        if self.speaker is not None and not isinstance(self.speaker, str):
+            raise TypeError(f"UserTurn.speaker must be a str or None, not {type(self.speaker).__name__}")
+        if not self.end and not (self.text or "").strip():
+            raise ValueError("a UserTurn that doesn't end the conversation needs text")
 
 
 def resolve_user_turn_policy(probe: Any) -> UserTurnPolicy:
