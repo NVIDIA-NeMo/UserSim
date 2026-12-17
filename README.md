@@ -40,8 +40,10 @@ through probabilistic graphical models that enforce realistic correlations
 between attributes, and written natively in each region's language.
 Specifically, it samples an extended version of these datasets distributed
 through [NGC](https://catalog.ngc.nvidia.com/resources?query=nemotron-personas),
-which adds the OCEAN personality traits, names and further fields that the
-behavioral features depend on.
+which adds the [Big Five (OCEAN)](https://en.wikipedia.org/wiki/Big_Five_personality_traits)
+personality traits (Openness, Conscientiousness, Extraversion, Agreeableness,
+and Neuroticism), names and further fields that the behavioral features depend
+on.
 
 The datasets aren't bundled: you download each locale you need once, as the
 setup below shows. They carry their own license, separate from this project's,

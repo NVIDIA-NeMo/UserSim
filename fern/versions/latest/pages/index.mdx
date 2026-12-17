@@ -42,7 +42,7 @@ Static benchmarks define fixed tasks first and bolt on generic prompts second. B
 **NeMo User Sim inverts that:** it draws from millions of distinct personas (where people live, their education, occupation, interests, and native language) and models how they communicate to drive genuinely diverse multi-turn interactions. That population-scale diversity makes dynamic capability evaluation much harder to game and produces the varied synthetic training data needed to close capability gaps across four layered stages:
 
 1. **Persona sampling:** Draw statistically representative individuals from persona datasets (such as census-grounded Nemotron-Personas) written natively in each region's language.
-2. **Behavioral modeling:** Map each persona's OCEAN personality traits to an interaction style (`cooperative` through `confrontational`), disclosure pacing, and reactive frustration.
+2. **Behavioral modeling:** Map each persona's [Big Five (OCEAN)](/concepts/personas#ocean-personality-and-first-class-behavioral-modeling) personality traits (Openness, Conscientiousness, Extraversion, Agreeableness, Neuroticism) to an interaction style (`cooperative` through `confrontational`), disclosure pacing, and reactive frustration.
 3. **Task & capability probing:** Pair each persona with one of 14 probes covering open-ended chat, tutoring, sovereign-AI knowledge, multi-turn safety pressure, tool calling, financial workflows, clinical disclosure, and identity attribution, letting the persona approach the task in their own voice.
 4. **Out-of-sim evaluation & curation:** Score stored trajectories out of band with LLM judge ensembles and per-probe scorers, or filter synthetic-data runs into quality-gated training datasets without re-simulating conversations.
 
@@ -86,7 +86,7 @@ Ready to run live simulations? Follow [Installation & Setup](/getting-started/in
     Explore all 14 built-in probes and their per-locale coverage.
   </Card>
   <Card title="Personas & Locales" icon="globe" href="/concepts/personas">
-    Learn how Nemotron-Personas and OCEAN traits drive realistic multi-turn behavior across 11 locales.
+    Learn how Nemotron-Personas and Big Five (OCEAN) traits drive realistic multi-turn behavior across 33 locales.
   </Card>
   <Card title="Training Data & NeMo Gym" icon="graduation-cap" href="/concepts/training-and-gym">
     Curate trajectories with quality gates or train directly in NeMo Gym RL environments.
