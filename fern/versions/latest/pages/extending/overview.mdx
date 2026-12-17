@@ -5,6 +5,13 @@ description: "Add probes, scorers, asset domains, capabilities, backends, and CL
 
 Every registry in NeMo User Sim merges built-ins with installed packages discovered through standard Python entry points. **You do not need to fork or edit User Sim** to ship proprietary probes, custom scorers, private asset domains, execution backends, capabilities, or CLI subcommands. For a real-world example, [Sword Health's MindEval2 benchmark](/probes/health-disclosure#in-practice-sword-health-mindeval2) runs three-session clinical patient simulations on User Sim's engine as an out-of-tree probe with no fork.
 
+## What You Can Bring Without Forking
+
+- **Your own agent harness:** Host unmodified User Sim probes inside LangGraph, custom tool orchestrators, or NeMo Gym through [`ProbeEpisodeRuntime`](/extending/external-runtime) while User Sim keeps turn gates, tool execution, and finalization.
+- **Your own agentic user simulator:** Override `BaseProbe.run_user_turn` to plug in multi-step or tool-calling simulated users (such as clinical move-commitment agents with cross-session memory) directly inside the native conversation loop.
+- **Your own persona or profile cohorts:** Bring custom persona Parquets, clinical profile banks, or region specs alongside or in place of Nemotron-Personas.
+- **Your own domain vertical:** Package custom probes, scorers, asset generators, capability rows, CLI subcommands, and execution backends via the seven `usersim.*` entry-point groups and verify them offline with `usersim.testing`.
+
 <Frame caption="Out-of-tree packages plug directly into User Sim's core registries through standard Python entry points and share the same validation path as built-ins.">
   ![NeMo User Sim extension architecture: an installable package advertises entry points across six active usersim.* groups, discovered by core/_extensions.py into each core registry and verified offline with usersim.testing and usersim smoke.](/images/extension-architecture.jpg)
 </Frame>

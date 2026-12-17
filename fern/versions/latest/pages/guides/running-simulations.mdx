@@ -58,7 +58,18 @@ usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/traj
 | `--dry-run` | Resolve models, probe mix, assets, and persona status, then exit before any network call |
 | `--probe-option LABEL.SETTING=VALUE` | Pass validated settings to a probe (repeatable; e.g., `financial_services.tier_mix=0.3`) |
 | `--max-turns N` | Maximum user-assistant turns per conversation |
+| `--max-assistant-attempts N` | Judge-gated assistant resampling budget for synthetic data runs (`>1` rolls back and regenerates rejected turns on supported probes; see [Synthetic Data & Post-Training](/guides/synthetic-data)) |
 | `--no-assistant-judge` | Disable the per-turn in-sim assistant quality judge (changes reactive frustration, which then reacts only to response-shape checks rather than judge verdicts) |
 | `--no-store-reasoning` | Omit `reasoning_content` from saved trajectories and downstream exports |
+| `--no-skip-existing` | Start a new run partition instead of resuming the latest run under `--out` |
 | `--backend NAME` | Route execution through a registered `usersim.backends` execution backend (default `local`) |
 | `--assets-dir PATH` | Pin asset resolution strictly to a custom directory for all probes in the run |
+
+## Scaling & Resumability
+
+NeMo User Sim is built on NeMo Data Designer's async task-queue execution engine so runs scale smoothly from 10-row smoke checks to thousands of multi-turn trajectories:
+
+- **Per-alias concurrency:** Tune `max_parallel_requests` independently on each row of your models TOML file (for example, higher concurrency against a self-hosted vLLM or NIM deployment alongside lower concurrency on a rate-limited frontier judge).
+- **Fault-tolerant resume:** Trajectories write atomically per locale under a file lock into Hive-partitioned Parquet (`run=<epoch>/locale=<X>/probe_family=<Y>/`). By default, re-running `usersim simulate` against the same `--out` directory resumes the latest run and skips rows already written.
+- **Bounded multi-turn context:** Context compression via `summary_model` condenses older long assistant replies during simulation so 6 to 12+ turn trajectories stay within token budgets while full verbatim messages are preserved on disk.
+- **Distributed execution:** User Sim ships with `--backend local` for in-process async execution, and external schedulers plug in via the `usersim.backends` entry-point group. Because User Sim runs as a native NeMo Data Designer plugin, distributed execution paths supported by Data Designer (such as Slurm and other cluster or service backends) provide a high-level route for scaling large runs beyond a single machine.

@@ -5,23 +5,30 @@ description: "Configure built-in providers, custom OpenAI-compatible endpoints (
 
 Every model call in NeMo User Sim flows through `usersim.engine.core.llm` and Data Designer's model registry, configured via TOML files (`usersim.engine.models_file`). Swapping providers, self-hosted endpoints, or custom agent loops requires zero changes to probe code.
 
+## Endpoint vs. Custom Agent Harness
+
+| System Under Test | Integration Path | What User Sim Owns |
+|---|---|---|
+| Single LLM or OpenAI-compatible API (NVIDIA Build, OpenAI, OpenRouter, vLLM, NIM) | Point `assistant_model` in a models TOML file and run `usersim simulate` | Full conversation loop, gates, tool execution, storage |
+| Multi-step agent harness (LangGraph, custom orchestrator, RAG pipeline, NeMo Gym) | Drive [`ProbeEpisodeRuntime`](/extending/external-runtime) from your host loop | Exact prompts, gates, tool execution, resampling, and finalization |
+
 ## Bundled Provider Configs
 
-Three TOML configs ship with `usersim`, each needing only its provider's API key:
+Three TOML templates ship inside the `usersim.cli` package, each needing only its provider's API key. Without `--models`, User Sim resolves `$USERSIM_MODELS_CONFIG`, then a local `./models.local.toml`, then the bundled `models_default.toml`:
 
-| File | Provider | Credential Env Var |
+| Bundled Template (`usersim.cli`) | Provider | Credential Env Var |
 |---|---|---|
-| `src/usersim/cli/models_default.toml` (default) | `nvidia` (build.nvidia.com) | `NVIDIA_API_KEY` |
-| `src/usersim/cli/models_openai.toml` | `openai` | `OPENAI_API_KEY` |
-| `src/usersim/cli/models_openrouter.toml` | `openrouter` | `OPENROUTER_API_KEY` |
+| `models_default.toml` (default) | `nvidia` (build.nvidia.com) | `NVIDIA_API_KEY` |
+| `models_openai.toml` | `openai` | `OPENAI_API_KEY` |
+| `models_openrouter.toml` | `openrouter` | `OPENROUTER_API_KEY` |
 
 ```bash
-# NVIDIA Build (default)
+# NVIDIA Build (uses bundled models_default.toml automatically)
 usersim simulate --locale en_US --num-rows 20 --out output/trajectories
 
-# OpenAI or OpenRouter
-usersim simulate --models src/usersim/cli/models_openai.toml --locale en_US --num-rows 20 --out output/trajectories
-usersim simulate --models src/usersim/cli/models_openrouter.toml --locale en_US --num-rows 20 --out output/trajectories
+# OpenAI or OpenRouter from a pip-installed wheel (locate the bundled template or pass your own copy)
+MODELS=$(python -c "import importlib.resources as r; print(r.files('usersim.cli') / 'models_openrouter.toml')")
+usersim simulate --models "$MODELS" --locale en_US --num-rows 20 --out output/trajectories
 ```
 
 ## Role Aliases

@@ -36,6 +36,12 @@ Every dashboard embeds a **Sim Health** panel (`usersim.reporting.sim_health`) a
 - **Behavioral realism:** D1 front-loading ratio, D2 polite turn fraction, D3 verbosity CV, D4 frustration markers, and MATTR lexical diversity stratified by `user_interaction_style`.
 - **Outcome counters & token profile:** per-alias calls, input/output/visible/reasoning token breakdowns (using post-hoc `tiktoken` estimation when providers omit reasoning counts), response length by locale, and `n_user_language_violations`.
 
+### Acting on Sim Health & Provenance Badges
+
+- **High `n_user_language_violations` or `n_fourth_wall_triggers`:** The `user_model` is struggling with the target language, script, or persona instructions; move `user_model` to a stronger multilingual model before trusting assistant scores in that locale.
+- **Flat behavioral realism (high D2 polite fraction across `confrontational` rows or low D4 frustration):** Your `user_model` is flattening interaction styles into polite defaults; inspect sample transcripts or switch `user_model`.
+- **`evidence_level: "unreviewed"` on capability cells:** Expected whenever contributing rows come from banks still marked `placeholder: true` (most shipped banks today) or machine-translated India variants. It is a provenance guardrail, not a broken pipeline; use `triage_queue.json` to inspect underlying failures and prioritize SME bank review where needed.
+
 ## Multi-Model Comparison Dashboard (Python API)
 
 To compare two or more evaluated runs side by side, call the comparison library API in `usersim.reporting`:
