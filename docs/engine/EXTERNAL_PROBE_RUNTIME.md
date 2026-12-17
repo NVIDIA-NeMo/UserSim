@@ -209,7 +209,12 @@ row = await generator.agenerate(stored_row)
 `ConversationSimulatorGenerator.with_models(config, models)` runs one stored row
 per `agenerate` call on the models given, and returns the row `usersim simulate`
 would write for it. It labels the debug log with the row and flushes it, as a
-run does. To run stored rows end to end, with a run record, locking and
+run does. `agenerate` works on a copy of the row, so the same stored rows can
+be run again under another setup. `models` needs `user_model`,
+`assistant_model` and `judge_model`; `summary_model` falls back to
+`user_model`, and `api_response_model` is needed only by a probe that
+simulates tool responses, such as `tool_calling`, whose rows are aborted
+without it. To run stored rows end to end, with a run record, locking and
 resume, prefer `simulate_episode_inputs` ([Running stored rows](#running-stored-rows)).
 
 `model_facades(models_path=None, *, aliases=None)`:
@@ -241,12 +246,28 @@ A host that runs episodes row by row can save the rows in the layout
 ```python
 from pathlib import Path
 
-import pandas as pd
+from usersim.engine.external import run_subroot, trajectory_frame, write_partitioned_dataset
 
-from usersim.engine.external import run_subroot, write_partitioned_dataset
-
-write_partitioned_dataset(pd.DataFrame(rows), run_subroot(Path("output/trajectories"), run_id))
+write_partitioned_dataset(trajectory_frame(rows), run_subroot(Path("output/trajectories"), run_id))
 ```
+
+`trajectory_frame(rows)` takes the rows `agenerate` or `finalize` returned and
+gives them the columns `usersim simulate` saves: it leaves out `usersim_config`
+and the full `persona`, which a stored row carries. The columns the simulator
+writes keep their values as they are, so a probe's list columns stay lists; any
+other column Parquet can't hold (an empty mapping, or a mix of types) is saved
+as JSON text, as `simulate_episode_inputs` saves a stored column. Without it,
+the full persona lands in the saved rows, and an empty mapping in the stored
+config makes Parquet refuse the write. Each row keeps its own `trajectory_id`;
+`simulate_episode_inputs` gives each row a new one and keeps the stored id as
+`input_id`.
+
+Rows from a `ProbeEpisodeRuntime` built directly carry no `usersim_config`, so
+pass the run's config, as in `trajectory_frame(rows, config=config)`. Without
+it, a persona kept under a custom `persona_column` would be saved. Call it once
+on all of a run's rows: whether a stored column is saved as JSON text is
+decided from the rows of one call. A stored value JSON cannot represent (a
+datetime, say) raises `ValueError`, as `simulate_episode_inputs` refuses it.
 
 `run_subroot(root, run_id)` is the run's folder, `<root>/run=<run_id>/`.
 `latest_run_id` takes the greatest id as the newest, so use the Unix epoch
