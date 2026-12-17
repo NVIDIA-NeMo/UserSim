@@ -3,7 +3,9 @@ title: "Quickstart"
 description: "Run your first multi-turn simulation, out-of-sim evaluation, capability dashboard, and dataset curation."
 ---
 
-This guide assumes you have installed `usersim`, exported your inference API key, and downloaded at least one persona dataset (such as `en_US`). If you have not done that yet, start with [Installation & Setup](/getting-started/installation).
+This guide assumes you have completed [Installation & Setup](/getting-started/installation) (installed `usersim`, exported an inference API key, and downloaded at least one persona dataset such as `en_US`).
+
+**Mental model in three pieces:** each simulated row pairs a **persona** (demographics + OCEAN traits) with a **probe** (the task or failure mode under test); out-of-sim **scorers** grade the recorded conversation and aggregate into **capability cells** (`capability x locale`) in the dashboard.
 
 <Frame caption="The core workflow from installation to capability reporting and dataset curation.">
   ![From install to capability report in five steps: pip install usersim, download personas, simulate, eval, and report.](/images/getting_started.jpg)
@@ -26,7 +28,7 @@ usersim eval --trajectories output/trajectories --out output/evaluations --score
 usersim report --trajectories output/trajectories --evaluations output/evaluations --out output/report/
 ```
 
-`usersim report` prints a clickable `file://` URL to `index.html`. Pass `--open` to launch it in your browser, or `--list-runs` to inspect available runs.
+`usersim report` prints a clickable `file://` URL to `index.html`. Pass `--open` to launch it in your browser, or `--list-runs` to inspect available runs. Note that probes backed by AI-generated banks (`placeholder: true`, such as `financial_services` or `sov_ai_facts`) intentionally label cells `evidence_level: "unreviewed"` until reviewed by a domain expert; that badge is provenance tracking, not a setup error.
 
 ## 2. Target Specific Probes and Locales
 
@@ -57,9 +59,9 @@ usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/traj
 
 Both runs preserve each stored row's identifier as `input_id` so trajectories pair cleanly across setups.
 
-## 4. Curate Training Data (Offline)
+## 4. Curate Synthetic Training Data (Offline)
 
-Turn the same trajectories into a filtered dataset with a funnel manifest recording why each row passed or dropped:
+Turn trajectories from an open-weight synthetic-data run into a filtered training dataset with a funnel manifest recording why each row passed or dropped:
 
 ```bash
 usersim select --trajectories output/trajectories \
@@ -70,5 +72,6 @@ usersim select --trajectories output/trajectories \
 ## Next Steps
 
 - [Models, Providers & Agents](/guides/connecting-models): switch providers, point at vLLM or NIM, or host episodes in your own agent loop.
+- [Synthetic Data & Post-Training](/guides/synthetic-data): close capability gaps with open-weight resampling, `usersim select`, DPO pairs, and NeMo Gym RL.
 - [Probe Catalog](/probes/overview): inspect all 14 probes and what failure modes each catches.
 - [Dashboards & Sim Health](/guides/outputs-and-dashboards): interpret the capability matrix, Sim Health, and multi-model comparison API.

@@ -7,15 +7,15 @@ navigation:
       - page: Welcome
         slug: welcome
         path: ./latest/pages/index.mdx
-      - page: Quickstart
-        slug: quickstart
-        path: ./latest/pages/quickstart.mdx
+      - page: Interactive Tour
+        slug: interactive-tour
+        path: ./latest/pages/tour.mdx
       - page: Installation & Setup
         slug: installation
         path: ./latest/pages/installation.mdx
-      - page: Contributing
-        slug: contributing
-        path: ./latest/pages/CONTRIBUTING.mdx
+      - page: Quickstart
+        slug: quickstart
+        path: ./latest/pages/quickstart.mdx
   - section: Concepts
     slug: concepts
     contents:
@@ -34,24 +34,30 @@ navigation:
       - page: Training Data & NeMo Gym
         slug: training-and-gym
         path: ./latest/pages/concepts/training-and-gym.mdx
-  - section: Architecture
-    slug: architecture
+  - section: Guides
+    slug: guides
     contents:
-      - page: System Overview
-        slug: overview
-        path: ./latest/pages/architecture/overview.mdx
-      - page: Conversation Engine
-        slug: engine
-        path: ./latest/pages/architecture/engine.mdx
-      - page: Probe Substrate
-        slug: probe-substrate
-        path: ./latest/pages/architecture/probe-substrate.mdx
-      - page: Evaluator, Reporting & Selection
-        slug: evaluator-reporting-selection
-        path: ./latest/pages/architecture/evaluator-reporting-selection.mdx
-      - page: Assets, Pre-Flight & CLI Wiring
-        slug: cli-assets-plugins
-        path: ./latest/pages/architecture/cli-assets-plugins.mdx
+      - page: Models, Providers & Agents
+        slug: connecting-models
+        path: ./latest/pages/guides/connecting-models.mdx
+      - page: Running Simulations
+        slug: running-simulations
+        path: ./latest/pages/guides/running-simulations.mdx
+      - page: Synthetic Data & Post-Training
+        slug: synthetic-data
+        path: ./latest/pages/guides/synthetic-data.mdx
+      - page: Dashboards & Sim Health
+        slug: outputs-and-dashboards
+        path: ./latest/pages/guides/outputs-and-dashboards.mdx
+      - page: Notebooks
+        slug: notebooks
+        path: ./latest/pages/guides/notebooks.mdx
+      - page: Asset Generation
+        slug: asset-generation
+        path: ./latest/pages/guides/asset-generation.mdx
+      - page: Troubleshooting
+        slug: troubleshooting
+        path: ./latest/pages/guides/troubleshooting.mdx
   - section: Probes
     slug: probes
     contents:
@@ -79,27 +85,6 @@ navigation:
       - page: General Chat & Tutoring
         slug: general
         path: ./latest/pages/probes/general.mdx
-  - section: Guides
-    slug: guides
-    contents:
-      - page: Models, Providers & Agents
-        slug: connecting-models
-        path: ./latest/pages/guides/connecting-models.mdx
-      - page: Running Simulations
-        slug: running-simulations
-        path: ./latest/pages/guides/running-simulations.mdx
-      - page: Dashboards & Sim Health
-        slug: outputs-and-dashboards
-        path: ./latest/pages/guides/outputs-and-dashboards.mdx
-      - page: Notebooks
-        slug: notebooks
-        path: ./latest/pages/guides/notebooks.mdx
-      - page: Asset Generation
-        slug: asset-generation
-        path: ./latest/pages/guides/asset-generation.mdx
-      - page: Troubleshooting & Costs
-        slug: troubleshooting
-        path: ./latest/pages/guides/troubleshooting.mdx
   - section: Extending User Sim
     slug: extending
     contents:
@@ -118,6 +103,24 @@ navigation:
       - page: Extension API Reference
         slug: extension-api
         path: ./latest/pages/extending/extension-api.mdx
+  - section: Architecture
+    slug: architecture
+    contents:
+      - page: System Overview
+        slug: overview
+        path: ./latest/pages/architecture/overview.mdx
+      - page: Conversation Engine
+        slug: engine
+        path: ./latest/pages/architecture/engine.mdx
+      - page: Probe Substrate
+        slug: probe-substrate
+        path: ./latest/pages/architecture/probe-substrate.mdx
+      - page: Evaluator, Reporting & Selection
+        slug: evaluator-reporting-selection
+        path: ./latest/pages/architecture/evaluator-reporting-selection.mdx
+      - page: Assets, Pre-Flight & CLI Wiring
+        slug: cli-assets-plugins
+        path: ./latest/pages/architecture/cli-assets-plugins.mdx
   - section: Reference
     slug: reference
     contents:
@@ -130,3 +133,6 @@ navigation:
       - page: Licenses & Citation
         slug: licenses-and-citation
         path: ./latest/pages/reference/licenses-and-citation.mdx
+      - page: Contributing
+        slug: contributing
+        path: ./latest/pages/CONTRIBUTING.mdx

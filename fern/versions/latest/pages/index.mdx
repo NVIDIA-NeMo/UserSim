@@ -1,9 +1,10 @@
 ---
 title: "NeMo User Sim"
-description: "Simulate a statistically representative population of users interacting with your LLM or agentic system across languages, demographics, and multi-turn probes."
+description: "Evaluate and improve LLMs and AI agents with millions of census-grounded simulated users across 33 locales and 14 multi-turn probes."
 ---
 
 import { BadgeLinks } from "@/components/BadgeLinks";
+import { WelcomePreview } from "@/components/interactive/WelcomePreview";
 
 <BadgeLinks
   badges={[
@@ -25,24 +26,25 @@ import { BadgeLinks } from "@/components/BadgeLinks";
   ]}
 />
 
-Simulate a statistically representative population of users, sampled from persona datasets (such as census-grounded [Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas)), having multi-turn conversations with your model or agentic system. Every run produces trajectories that serve two goals at once: **evaluation signal** and **curated training data**, before you have production traffic to learn from.
+Simulate a statistically representative population of users, sampled from persona datasets (such as census-grounded [Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas)), having multi-turn conversations with your model or agentic system. NeMo User Sim powers two complementary workflows before you have production traffic to learn from:
 
-**14 probes · 11 shipped locales across 9 countries (+ 22 India language variants) · 8M+ census-grounded personas · 3,397 tools across 143 toolsets · 12 evaluator scorers**
+- **Dynamic, diverse, multilingual evaluation:** Benchmark model and agent capabilities across millions of distinct personas, languages, and interaction styles (typically with frontier user and judge models). Because conversations draw dynamically from population-scale diversity rather than a small static prompt list, evaluations are far harder to memorize or game ("benchmax").
+- **Targeted synthetic data generation:** Once evaluation reveals capability gaps across locales, workflows, or user styles, use the same simulation engine (typically with open-weight models) to generate diverse multi-turn training trajectories for offline SFT/preference curation or online RL.
 
-<Frame caption="Simulated users drawn from census-grounded populations, conversing in their native languages across 14 multi-turn probes.">
-  ![NeMo User Sim: population-grounded user simulation across the USA, Brazil, France, India, and Japan.](/images/hero.jpg)
-</Frame>
+**14 probes · 33 registered locales across 9 countries and 20 languages (11 shipped + 22 India variants) · 8M+ census-grounded personas · 3,397 tools across 143 toolsets · 12 evaluator scorers**
+
+<WelcomePreview />
 
 ## Why Population-Grounded Simulation?
 
-Most teams either hand-test their models and agents or wait for production traffic to expose real failures. Both over-represent early adopters and miss the long tail of locales, demographics, interaction styles, and multi-turn agentic edge cases. Prompting an LLM to "act as a user" does not close that gap: it produces unrealistically polite, articulate, homogeneous users.
+Static benchmarks define fixed tasks first and bolt on generic prompts second. Because those prompt sets are small and fixed, models increasingly overfit them ("benchmaxing") while still breaking on real-world users across locales, demographics, interaction styles, and multi-turn agentic edge cases. Prompting an LLM to "act as a user" does not close that gap either: it produces unrealistically polite, articulate, homogeneous users.
 
-Static benchmarks define tasks first and bolt on generic users second. **NeMo User Sim inverts that.** Every run answers four questions in sequence:
+**NeMo User Sim inverts that:** it draws from millions of distinct personas (where people live, their education, occupation, interests, and native language) and models how they communicate to drive genuinely diverse multi-turn interactions. That population-scale diversity makes dynamic capability evaluation much harder to game and produces the varied synthetic training data needed to close capability gaps across four layered stages:
 
-1. **Who is the user?** Sample individuals from census-grounded persona datasets written natively in each region's language.
-2. **How do they behave?** Map each persona's OCEAN personality traits to an interaction style (`cooperative` through `confrontational`), disclosure pacing, and reactive frustration.
-3. **What are they trying to do?** Pair the user with one of 14 probes covering open-ended chat, tutoring, sovereign-AI knowledge, multi-turn safety pressure, tool calling, financial workflows, clinical disclosure, and identity attribution.
-4. **How well did the assistant handle it?** Score stored trajectories out of band with LLM judge ensembles and per-probe scorers, so iterating on rubrics never re-simulates a conversation.
+1. **Persona sampling:** Draw statistically representative individuals from persona datasets (such as census-grounded Nemotron-Personas) written natively in each region's language.
+2. **Behavioral modeling:** Map each persona's [Big Five (OCEAN)](/concepts/personas#ocean-personality-and-first-class-behavioral-modeling) personality traits (Openness, Conscientiousness, Extraversion, Agreeableness, Neuroticism) to an interaction style (`cooperative` through `confrontational`), disclosure pacing, and reactive frustration.
+3. **Task & capability probing:** Pair each persona with one of 14 probes covering open-ended chat, tutoring, sovereign-AI knowledge, multi-turn safety pressure, tool calling, financial workflows, clinical disclosure, and identity attribution, letting the persona approach the task in their own voice.
+4. **Out-of-sim evaluation & curation:** Score stored trajectories out of band with LLM judge ensembles and per-probe scorers, or filter synthetic-data runs into quality-gated training datasets without re-simulating conversations.
 
 <Frame caption="Simulated multi-turn conversations across France, Japan, India, Brazil, and the USA, pairing census-grounded personas and OCEAN styles with distinct probes.">
   ![Simulated conversations in five countries across five probes, ending on a map of 1,000 simulated trajectories.](/images/simulated_conversations.gif)
@@ -53,7 +55,7 @@ Static benchmarks define tasks first and bolt on generic users second. **NeMo Us
 - **Population-first simulation with measurable simulator health.** Every report includes a `Sim Health` rollup (D1-D4 behavioral realism diagnostics, MATTR lexical diversity, and per-actor failure attribution) so you verify whether the *simulator* behaved before trusting assistant scores.
 - **Out-of-sim evaluation separation.** Trajectories land in Hive-partitioned Parquet files (`run=/locale=/probe_family=`). Evaluation reads those files out of band, letting you change judges, rubrics, or model-free scorers (`usersim rescore`) without paying to re-simulate.
 - **One loop from standalone evaluation to RL training.** Built as native [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner) plugins and exposed through a pause-and-step coroutine runtime (`ProbeEpisodeRuntime`), the exact same conversation loop runs both offline evaluations and [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) RL rollouts with zero harness drift.
-- **Honest provenance and zero-fork extensibility.** Per-entry `placeholder` and machine-translation markers flow directly into capability cells so you always know which numbers rest on reviewed content. Seven `usersim.*` entry-point groups plus `usersim.testing` conformance suites let you ship domain probes, scorers, or backends in your own package.
+- **Honest provenance and zero-fork extensibility.** Per-entry `placeholder` and machine-translation markers flow directly into capability cells so you always know which numbers rest on reviewed content. Seven `usersim.*` entry-point groups plus `usersim.testing` conformance suites let you ship domain probes, scorers, or backends in your own package (for example, [Sword Health's MindEval2](/probes/health-disclosure#in-practice-sword-health-mindeval2) runs three-session clinical patient simulations as an out-of-tree probe with no fork, rated 3.55/5 for realism by clinicians vs. 2.10 to 3.06 for earlier simulators).
 
 <Frame caption="Each layer is independent and extensible through standard Python entry points.">
   ![NeMo User Sim four-layer architecture: personas, behavior, probes, multi-turn simulation, and out-of-sim evaluation.](/images/architecture.jpg)
@@ -84,7 +86,7 @@ Ready to run live simulations? Follow [Installation & Setup](/getting-started/in
     Explore all 14 built-in probes and their per-locale coverage.
   </Card>
   <Card title="Personas & Locales" icon="globe" href="/concepts/personas">
-    Learn how Nemotron-Personas and OCEAN traits drive realistic multi-turn behavior across 11 locales.
+    Learn how Nemotron-Personas and Big Five (OCEAN) traits drive realistic multi-turn behavior across 33 locales.
   </Card>
   <Card title="Training Data & NeMo Gym" icon="graduation-cap" href="/concepts/training-and-gym">
     Curate trajectories with quality gates or train directly in NeMo Gym RL environments.

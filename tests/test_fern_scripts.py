@@ -1,14 +1,16 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for the Fern link-checker and local-preview helper scripts."""
+"""Unit tests for the Fern helper scripts."""
 
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 _REPO = Path(__file__).resolve().parents[1]
@@ -28,6 +30,7 @@ def _load_script(name: str):
 
 _LINKS = _load_script("check-internal-links.py")
 _PREVIEW = _load_script("serve-local-docs-preview.py")
+_GLOBE = _load_script("build-natural-earth-globe.py")
 
 
 def _write_minimal_fern(root: Path, page_body: str = "# Welcome\n\n## Install\n") -> Path:
@@ -141,3 +144,113 @@ class TestServeLocalDocsPreview:
         _PREVIEW.sync_preview_root(fern, preview, state)
         assert not (preview / "components" / "Figure.tsx").exists()
         assert not (preview / "components" / "Figure").exists()
+
+
+def _decode_ring(encoded: str, precision: int) -> list[tuple[float, float]]:
+    """Mirror globe-kit.ts decodeRing so tests verify the wire contract."""
+    out: list[tuple[float, float]] = []
+    idx = 0
+    lon = 0
+    lat = 0
+
+    def next_delta() -> int:
+        nonlocal idx
+        shift = 0
+        result = 0
+        while True:
+            b = ord(encoded[idx]) - 63
+            idx += 1
+            result |= (b & 0x1F) << shift
+            shift += 5
+            if b < 0x20:
+                break
+        return ~(result >> 1) if (result & 1) else (result >> 1)
+
+    while idx < len(encoded):
+        lon += next_delta()
+        lat += next_delta()
+        out.append((lon / precision, lat / precision))
+    return out
+
+
+class TestBuildNaturalEarthGlobe:
+    def test_encode_ring_round_trips_at_declared_precision(self) -> None:
+        ring = [[-99.1, 39.25], [-98.5, 39.25], [-98.5, 38.75], [-99.1, 38.75]]
+        encoded = _GLOBE.encode_ring(ring)
+        decoded = _decode_ring(encoded, _GLOBE.PRECISION)
+        assert decoded == [(pytest.approx(lon), pytest.approx(lat)) for lon, lat in ring]
+
+    def test_encode_ring_drops_degenerate_rings(self) -> None:
+        assert _GLOBE.encode_ring([[10.0, 20.0], [10.01, 20.01]]) == ""
+
+    def test_all_rings_flattens_polygon_and_multipolygon_with_holes(self) -> None:
+        poly = {"type": "Polygon", "coordinates": [[[0, 0], [4, 0], [4, 4], [0, 4]], [[1, 1], [2, 1], [2, 2], [1, 2]]]}
+        multi = {
+            "type": "MultiPolygon",
+            "coordinates": [
+                [[[10, 10], [12, 10], [12, 12], [10, 12]]],
+                [[[20, 20], [22, 20], [22, 22], [20, 22]]],
+            ],
+        }
+        assert len(_GLOBE.all_rings(poly)) == 2
+        assert len(_GLOBE.all_rings(multi)) == 2
+
+    def test_main_replaces_india_pov_sorts_by_a3_and_records_checksums(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        world = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {"ADM0_A3": "USA", "NAME": "United States"},
+                    "geometry": {"type": "Polygon", "coordinates": [[[-100, 30], [-90, 30], [-90, 40], [-100, 40]]]},
+                },
+                {
+                    "type": "Feature",
+                    "properties": {"ADM0_A3": "IND", "NAME": "India"},
+                    "geometry": {"type": "Polygon", "coordinates": [[[70, 10], [80, 10], [80, 20], [70, 20]]]},
+                },
+            ],
+        }
+        india_pov = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {"ADM0_A3": "IND", "NAME": "India"},
+                    "geometry": {"type": "Polygon", "coordinates": [[[68, 8], [97, 8], [97, 37], [68, 37]]]},
+                }
+            ],
+        }
+        countries_path = tmp_path / "world.geojson"
+        india_path = tmp_path / "india_pov.geojson"
+        out_path = tmp_path / "natural-earth-110m.ts"
+        countries_path.write_text(json.dumps(world), encoding="utf-8")
+        india_path.write_text(json.dumps(india_pov), encoding="utf-8")
+
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "build-natural-earth-globe.py",
+                "--countries",
+                str(countries_path),
+                "--india",
+                str(india_path),
+                "--out",
+                str(out_path),
+            ],
+        )
+        _GLOBE.main()
+
+        generated = out_path.read_text(encoding="utf-8")
+        assert "SPDX-License-Identifier: Apache-2.0" in generated
+        assert _GLOBE.sha256(countries_path)[:16] in generated
+        assert _GLOBE.sha256(india_path)[:16] in generated
+        assert generated.index('"IND"') < generated.index('"USA"')
+        # Verify the POV ring (reaching 37N) replaced the base ring (20N)
+        ind_line = next(line for line in generated.splitlines() if '"IND"' in line)
+        ring_literal = ind_line.split("rings: [")[1].split("]")[0].strip()
+        decoded = _decode_ring(json.loads(ring_literal), _GLOBE.PRECISION)
+        assert max(lat for _, lat in decoded) == pytest.approx(37.0)

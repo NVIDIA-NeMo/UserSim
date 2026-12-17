@@ -32,6 +32,7 @@ from usersim.testing import assert_probe_conforms
 | `LocalePromptPack` | Per-locale prompt registry that fails at construction if a locale has no prompt |
 | `BankLoadError` | Raised when a `BankBackedProbe` cannot load its bank |
 | `UserTurnPolicy` | Per-trajectory loop policy returned by `user_turn_policy()` |
+| `UserTurn` | A user turn written directly by a probe's `run_user_turn` hook: `text`, plus keyword-only `end` (bool; with no text ends silently), `metadata` mapping, and optional `speaker`, recorded in `conversation_metadata["user_turns"]` |
 | `probe_description` | The `description` of the probe registered under a label, or empty when absent |
 
 ### Conversations and Outcomes
@@ -158,6 +159,7 @@ from usersim.testing import assert_probe_conforms
 | `to_model_configs` | Converts models-file entries to Data Designer model configs |
 | `to_data_designer_kwargs` | Builds provider kwargs for Data Designer from models-file entries |
 | `require_aliases` | Raises `ConfigError` when required model aliases are missing |
+| `ConfigError` | Configuration error raised by `require_aliases`, `model_facades`, and `replays_assistant_reasoning` when a user-fixable setting or alias is missing or invalid |
 | `ExecutionBackend` | Abstract backend interface for `--backend` |
 | `JobSpec` | Backend-agnostic simulation job specification |
 | `JobHandle` | Handle returned by an execution backend |

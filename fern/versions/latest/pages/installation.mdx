@@ -40,17 +40,21 @@ usersim simulate --dry-run --locale en_US --num-rows 2 --out output/trajectories
 
 ## Inference Credentials
 
-Inference defaults to [build.nvidia.com](https://build.nvidia.com) through Data Designer's built-in `nvidia` provider. Export the key for the provider you use (or store it in a local `.env` file, which `usersim` loads automatically via `python-dotenv`):
+Inference defaults to [build.nvidia.com](https://build.nvidia.com) through Data Designer's built-in `nvidia` provider (loaded from the package's bundled `models_default.toml`). Export the key for the provider you use (or store it in a local `.env` file, which `usersim` loads automatically via `python-dotenv`):
 
-| Provider | Environment Variable | Bundled Config |
+| Provider | Environment Variable | Bundled Template (in `usersim.cli`) |
 |---|---|---|
-| NVIDIA Build (`nvidia`, default) | `NVIDIA_API_KEY` | `src/usersim/cli/models_default.toml` |
-| OpenAI (`openai`) | `OPENAI_API_KEY` | `src/usersim/cli/models_openai.toml` |
-| OpenRouter (`openrouter`) | `OPENROUTER_API_KEY` | `src/usersim/cli/models_openrouter.toml` |
+| NVIDIA Build (`nvidia`, default) | `NVIDIA_API_KEY` | `models_default.toml` (used automatically) |
+| OpenAI (`openai`) | `OPENAI_API_KEY` | `models_openai.toml` |
+| OpenRouter (`openrouter`) | `OPENROUTER_API_KEY` | `models_openrouter.toml` |
 
-To use a custom OpenAI-compatible endpoint (such as vLLM or NIM), point `--models` at your own TOML file. See [Models, Providers & Agents](/guides/connecting-models).
+To override the default models file from any directory (including a `pip install usersim` environment), pass `--models path/to/models.toml`, set `USERSIM_MODELS_CONFIG`, or place a `models.local.toml` in your working directory. See [Models, Providers & Agents](/guides/connecting-models) for how to locate the bundled OpenAI/OpenRouter templates or connect vLLM/NIM.
 
 ## Download Persona Datasets (NGC)
+
+<Note>
+**When you need NGC:** Only `usersim panel`, `usersim simulate --locale`, and `usersim simulate --materialize-inputs` read downloaded persona datasets. Replaying stored rows (`usersim simulate --inputs`), `usersim smoke`, `--dry-run`, `usersim eval`, `usersim report`, and `usersim select` require no NGC setup.
+</Note>
 
 Persona datasets are not bundled in the Python wheel because each locale ranges from several hundred megabytes to several gigabytes. You download each locale once from the [NGC catalog](https://catalog.ngc.nvidia.com/resources?query=nemotron-personas) using Data Designer, which stores Parquet files under `~/.data-designer/managed-assets/datasets/`.
 
@@ -70,10 +74,6 @@ data-designer download personas --locale en_US   # repeat --locale for additiona
 
 Available managed persona datasets cover all 11 shipped locales: `en_US`, `en_IN`, `en_SG`, `en_GB`, `hi_Deva_IN`, `hi_Latn_IN`, `pt_BR`, `fr_FR`, `de_DE`, `ja_JP`, and `ko_KR`. The 22 India language variants sample from `en_IN` and require no extra download.
 
-<Note>
-Only `usersim panel`, `usersim simulate --locale`, and `usersim simulate --materialize-inputs` require downloaded persona datasets. Replaying stored rows (`usersim simulate --inputs`), `usersim smoke`, `--dry-run`, `usersim eval`, `usersim report`, and `usersim select` do not need NGC setup.
-</Note>
-
 ## Telemetry
 
 NeMo User Sim runs on NeMo Data Designer, which sends anonymous usage telemetry to NVIDIA (model names and input/output token counts, with no user or device identifiers). User Sim sets `NEMO_SESSION_PREFIX=usersim-` at import time unless already set.
@@ -84,4 +84,4 @@ To opt out completely:
 export NEMO_TELEMETRY_ENABLED=false
 ```
 
-See [Troubleshooting & Costs](/guides/troubleshooting) for common setup fixes and environment variables.
+See [Troubleshooting](/guides/troubleshooting) for common setup fixes and environment variables.

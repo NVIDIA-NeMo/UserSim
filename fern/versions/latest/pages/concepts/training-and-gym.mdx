@@ -3,7 +3,11 @@ title: "Training Data & NeMo Gym"
 description: "Turn simulated trajectories into quality-gated training datasets with usersim select or run RL directly in NeMo Gym."
 ---
 
-Every NeMo User Sim run produces two outputs from the same conversations: evaluation signal and training data. You can either curate offline trajectories into SFT/preference datasets with `usersim select`, or connect User Sim directly to [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) for multi-turn RL training using the exact same probe loop.
+import { TrainingRewardLab } from "@/components/interactive/TrainingRewardLab";
+
+NeMo User Sim supports both evaluation runs (typically powered by frontier user and judge models) and dedicated training-data runs (typically powered by open-weight models suitable for synthetic data generation). For training data, you can curate offline trajectories into SFT or preference datasets with `usersim select`, or connect User Sim directly to [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) for multi-turn RL rollouts using the exact same probe loop.
+
+<TrainingRewardLab />
 
 ## Curating Datasets with `usersim select` (Offline)
 

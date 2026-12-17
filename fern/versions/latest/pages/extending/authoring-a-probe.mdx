@@ -57,8 +57,9 @@ Return `""` from `get_assistant_system_prompt()` unless the capability specifica
 
 ## 5. Implement Async Hooks and State Hygiene
 
-Six hooks may call models and **must** be declared `async def`: `get_verbatim_first_user_turn`, `format_followup_user_instructions`, `after_assistant_turn`, `is_capitulation_detected`, `execute_tool_call`, and `run_dispatch`.
+Seven hooks may call models and **must** be declared `async def`: `get_verbatim_first_user_turn`, `run_user_turn`, `format_followup_user_instructions`, `after_assistant_turn`, `is_capitulation_detected`, `execute_tool_call`, and `run_dispatch`.
 
+- **Agentic or multi-step simulated users (`run_user_turn`):** If your simulated user is more than a single prompt (for example, a tool-calling agent that commits a move before replying, as in [MindEval2](/probes/health-disclosure#in-practice-sword-health-mindeval2)), override `async def run_user_turn(self, state, turn_idx)` to return a `UserTurn(text, end=..., metadata=..., speaker=...)` (or `None` to fall back to the loop's default user turn). Use `UserTurnPolicy(user_replies_after_last_turn=True)` if the probe also needs one closing user turn after the assistant's final reply (such as writing cross-session memory).
 - Write per-row custom metadata into `state.metadata` under your prefix during the turn loop (never overwrite `RESERVED_METADATA_KEYS`).
 - Use per-row seeded `random.Random(...)` instances rather than the global `random` module.
 - Return `False` from `should_succeed(state)` if your probe's protocol did not complete so failed rows are never scored as assistant-quality evidence.

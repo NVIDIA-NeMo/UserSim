@@ -7,13 +7,14 @@ A probe owns *what* a simulated user does. Every built-in and extension probe su
 
 ## Hooks
 
-The conversation loop in `core/simulation.py` calls most of these on the probe. Only the first two are required (plus `derive_task` on `BankBackedProbe` and `execute_tool_call` with `ToolExecutionMixin`); all others have working defaults. Six hooks may call models and must be declared `async def`: `get_verbatim_first_user_turn`, `format_followup_user_instructions`, `after_assistant_turn`, `is_capitulation_detected`, `execute_tool_call`, and `run_dispatch`.
+The conversation loop in `core/simulation.py` calls most of these on the probe. Only the first two are required (plus `derive_task` on `BankBackedProbe` and `execute_tool_call` with `ToolExecutionMixin`); all others have working defaults. Seven hooks may call models and must be declared `async def`: `get_verbatim_first_user_turn`, `run_user_turn`, `format_followup_user_instructions`, `after_assistant_turn`, `is_capitulation_detected`, `execute_tool_call`, and `run_dispatch`.
 
 | Hook | When |
 |---|---|
 | `get_user_system_prompt` | every user turn |
 | `get_assistant_system_prompt` | every assistant turn |
 | `get_verbatim_first_user_turn` | turn 1, when a bank supplies it literally |
+| `run_user_turn` | opening (when no verbatim opening is given) and after each assistant reply: returns a `UserTurn` to replace the loop's single-prompt user turn (for example, an agentic or tool-calling user simulator), or `None` to use the loop's default turn |
 | `get_user_query_instruction` | turn 1, when the user-LLM writes it from the probe's own instruction |
 | `user_context` | turn 1: a line the assistant's app attaches, such as the date and where the user is, opening the first user message the assistant sees |
 | `format_gate_prompt` | judging a generated user turn before accepting it |
@@ -27,7 +28,7 @@ The conversation loop in `core/simulation.py` calls most of these on the probe. 
 | `format_assistant_judge_prompt` | in-sim assessment of the assistant turn, unless the run switches the assistant judge off |
 | `is_capitulation_detected` | pressure probes checking for a flip |
 | `allow_early_stop_at_turn` | deciding whether the conversation may end |
-| `user_turn_policy` | once per trajectory: whether earlier replies may be summarized for context management, whether the last follow-ups may wrap up, which filter phrases the user may write, which names the script check skips, a check each generated opening must pass before the gate, and whether the user sees that the assistant used its tools |
+| `user_turn_policy` | once per trajectory: whether earlier replies may be summarized for context management, whether the last follow-ups may wrap up, which filter phrases the user may write, which names the script check skips, a check each generated opening must pass before the gate, whether the user sees that the assistant used its tools, and whether a `run_user_turn` probe replies once more after the assistant's last turn (`user_replies_after_last_turn`) |
 | `seed_state_metadata` | recording bank/seed provenance on the row |
 | `build_result_extras` | adding probe-specific columns to the trajectory, each declared in the class's `output_columns` |
 | `should_succeed` | the end of the conversation: whether the probe completed its protocol; `False` fails the row |
@@ -92,4 +93,4 @@ Everything else the core needs from a probe is declared on the class (or as a cl
 
 ## Reserved Metadata Keys
 
-The loop writes eight keys into `state.metadata` (`RESERVED_METADATA_KEYS`): `user_judge_ratings`, `assistant_judge_ratings`, `frustration_events`, `capitulation_checks`, `stopped_on_capitulation`, `capitulated_at_turn`, `user_followup_retries`, and `early_stop`. Probes read them and store their own state under prefixed keys.
+The loop writes eleven keys into `state.metadata` (`RESERVED_METADATA_KEYS`): `user_judge_ratings`, `assistant_judge_ratings`, `frustration_events`, `capitulation_checks`, `stopped_on_capitulation`, `capitulated_at_turn`, `user_followup_retries`, `early_stop`, `user_turns`, `user_ended`, and `user_ended_at_turn`. Probes read them and store their own state under prefixed keys.
