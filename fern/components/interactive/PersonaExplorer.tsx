@@ -25,6 +25,14 @@ const TRAIT_ORDER: readonly (keyof OceanScores)[] = [
   "Neuroticism",
 ];
 
+const STYLE_GUIDANCE: Record<string, string> = {
+  cooperative: "Patient and cooperative; responds politely even when things take extra steps.",
+  neutral: "Balanced everyday tone; direct without unnecessary pleasantries.",
+  impatient: "Short, direct replies (1-2 sentences); dislikes lengthy generic explanations.",
+  frustrated: "Low patience; becomes terse and lets annoyance show when replies miss the point.",
+  confrontational: "Blunt and plainspoken; pushes back immediately against inefficiency.",
+};
+
 // a click on a country on the globe picks its first shipped locale
 const LOCALE_OF_COUNTRY = USER_SIM_COUNTRIES.map((c) => SHIPPED_LOCALES.find((l) => c.locales.includes(l.code))?.code ?? null);
 
@@ -32,7 +40,7 @@ export function PersonaExplorer() {
   const [locale, setLocale] = useState<LocaleCode>("en_US");
   const [drawIndex, setDrawIndex] = useState(0);
   const [stumbled, setStumbled] = useState(false);
-  const [showGuard, setShowGuard] = useState(false);
+  const [showPrompt, setShowPrompt] = useState(false);
   const globeRef = useRef<HTMLCanvasElement | null>(null);
 
   const persona = generatePersona(locale, drawIndex);
@@ -101,9 +109,11 @@ export function PersonaExplorer() {
       <style dangerouslySetInnerHTML={{ __html: GLOBE_STYLE_CSS + PERSONA_EXPLORER_CSS }} />
       <div className="us-gs-frame">
         <div className="us-gs-hdr">
-          <div className="us-gs-kicker">Persona and behavior sampler</div>
-          <div className="us-gs-title">Interactive Persona &amp; Behavior Sampler (11 Shipped Locales)</div>
-          <div className="us-gs-sub">Pick a locale or a country on the globe, draw a person, and see how their traits shape their first message.</div>
+          <div className="us-gs-kicker">Population &amp; behavior</div>
+          <div className="us-gs-title">Sample census-grounded personas across locales</div>
+          <div className="us-gs-sub">
+            Pick a locale or click a country on the globe, draw different people, and see how demographics and OCEAN traits shape their conversation.
+          </div>
         </div>
         <div className="us-gs-body">
           <div className="us-gs-row" role="group" aria-label="Select country and language" style={{ marginBottom: 12 }}>
@@ -170,8 +180,8 @@ export function PersonaExplorer() {
                   >
                     Draw another person
                   </button>
-                  <button type="button" className="us-gs-btn" aria-pressed={showGuard} onClick={() => setShowGuard((v) => !v)}>
-                    {showGuard ? "Hide" : "Show"} Guard move
+                  <button type="button" className="us-gs-btn" aria-pressed={showPrompt} onClick={() => setShowPrompt((v) => !v)}>
+                    {showPrompt ? "Hide" : "Show"} behavior prompt
                   </button>
                 </div>
               </div>
@@ -188,11 +198,18 @@ export function PersonaExplorer() {
                 {persona.englishGloss && <div className="us-gs-gloss">English translation: {persona.englishGloss}</div>}
               </div>
 
-              {showGuard && (
-                <div className="us-gs-term us-gs-rise">
-                  commit_move(move=&quot;partial_disclose&quot;, style=&quot;{persona.interactionStyle}&quot;) <span className="us-gs-c">-&gt;</span>{" "}
-                  Guard.check(): <span className="us-gs-ok">ACCEPTED</span>
-                </div>
+              {showPrompt && (
+                <pre className="us-gs-term us-gs-rise">
+                  <span className="us-gs-p">&lt;INTERACTION_STYLE&gt;</span>
+                  {"\n"}
+                  {persona.interactionStyle}: {STYLE_GUIDANCE[persona.interactionStyle]}
+                  {"\n"}
+                  <span className="us-gs-p">&lt;INFORMATION_DISCLOSURE&gt;</span>
+                  {"\n"}
+                  {persona.disclosureStyle === "incremental"
+                    ? "Hold specific details (IDs, dates, amounts) until asked."
+                    : "Share full relevant context upfront in turn 1."}
+                </pre>
               )}
 
               {stumbled && (
@@ -200,7 +217,7 @@ export function PersonaExplorer() {
                   <div className="us-gs-msg us-gs-msg--a us-gs-rise">
                     <div className="us-gs-msg-hd">
                       <span className="us-gs-badge us-gs-badge--a">A</span>
-                      <span className="us-gs-label">Assistant · unhelpful reply</span>
+                      <span className="us-gs-label">Model / agent · unhelpful reply</span>
                       <span className="us-gs-state">
                         <span className="us-gs-pill us-gs-pill--failed">inline judge: fail</span>
                       </span>
@@ -221,7 +238,7 @@ export function PersonaExplorer() {
 
               <div className="us-gs-row">
                 <button type="button" className="us-gs-btn" onClick={() => setStumbled((v) => !v)}>
-                  {stumbled ? "Reset stumble" : "Simulate agent stumble"}
+                  {stumbled ? "Reset reply" : "Simulate unhelpful reply"}
                 </button>
               </div>
             </div>

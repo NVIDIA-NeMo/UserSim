@@ -26,7 +26,7 @@ const MODE_COPY: Record<
     summary:
       "Run two models or sampling temperatures over the exact same materialized rows (--inputs), score both with usersim eval, and pair chosen vs. rejected responses by input_id.",
     command:
-      "usersim simulate --inputs rows.jsonl --models candidate_a.toml --out output/trajectories\nusersim simulate --inputs rows.jsonl --models candidate_b.toml --out output/trajectories",
+      "# Uses rows.jsonl materialized once via --materialize-inputs\nusersim simulate --inputs rows.jsonl --models candidate_a.toml --out output/trajectories\nusersim simulate --inputs rows.jsonl --models candidate_b.toml --out output/trajectories",
     keptNote: "Both runs retain input_id so preference pairs align deterministically on the identical persona and task.",
   },
   grpo: {
@@ -108,6 +108,9 @@ export function TrainingRewardLab() {
         <div className="us-gs-hdr">
           <div className="us-gs-kicker">Training lab</div>
           <div className="us-gs-title">From Trajectories to Training Data &amp; RL Rewards</div>
+          <div className="us-gs-sub">
+            Switch between offline dataset curation (SFT, DPO) and online NeMo Gym RL, then adjust rubric axes and the protocol gate to see how rollout reward responds.
+          </div>
         </div>
         <div className="us-gs-body">
           <div className="us-gs-row" role="tablist" aria-label="Choose training paradigm" style={{ marginBottom: 12 }}>

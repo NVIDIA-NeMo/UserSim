@@ -28,7 +28,8 @@ const SIM_LAUNCHER_CSS = `
 }
 `;
 
-const PIPELINE_STAGES = ["Sample Personas", "User Turn + Gate", "Assistant + Tools", "Parquet Store", "Out-of-Sim Eval"];
+const PIPELINE_STAGES = ["Sample Personas", "User Turn + Gate", "Model / Agent + Tools", "Parquet Store", "Out-of-Sim Eval"];
+const FINANCE_UNSUPPORTED_LOCALES: ReadonlySet<LocaleCode> = new Set(["en_SG", "pt_BR"]);
 
 // read only from event handlers, never during render, so the first render stays SSR-deterministic
 const prefersReducedMotion = () =>
@@ -39,7 +40,7 @@ export function SimulationLauncher() {
   const [probe, setProbe] = useState<string>("tool_calling");
   const [numRows, setNumRows] = useState<number>(30);
   const [maxTurns, setMaxTurns] = useState<number>(6);
-  const [noAssistantJudge, setNoAssistantJudge] = useState<boolean>(false);
+  const [curateSdg, setCurateSdg] = useState<boolean>(false);
   const [abReplay, setAbReplay] = useState<boolean>(false);
   const [running, setRunning] = useState<boolean>(false);
   const [completed, setCompleted] = useState<number>(0);
@@ -71,7 +72,15 @@ export function SimulationLauncher() {
   const activeStage = !running && completed === 0 ? -1 : completed >= numRows ? 4 : Math.min(3, Math.floor((pct / 100) * 4));
   const allStagesDone = activeStage === 4;
 
-  const judgeFlag = noAssistantJudge ? " \\\n  --no-assistant-judge" : "";
+  const selectBlock = curateSdg
+    ? [
+        ``,
+        `# 4. Curate passing trajectories for SFT / post-training (offline)`,
+        `usersim select --trajectories output/trajectories --evaluations output/evaluations \\`,
+        `  --profile strict --stratify-by locale,probe_family --out output/curated`,
+      ]
+    : [];
+
   const commandText = abReplay
     ? [
         `# 1. Materialize identical personas and probe inputs offline`,
@@ -79,23 +88,25 @@ export function SimulationLauncher() {
         `  --probe-mix "${probe}=1.0" --materialize-inputs --out rows.jsonl`,
         ``,
         `# 2. Run both candidate models over the exact same rows (paired on input_id)`,
-        `usersim simulate --inputs rows.jsonl --models assistant_a.toml${judgeFlag} --out output/trajectories`,
-        `usersim simulate --inputs rows.jsonl --models assistant_b.toml${judgeFlag} --out output/trajectories`,
+        `usersim simulate --inputs rows.jsonl --models assistant_a.toml --out output/trajectories`,
+        `usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/trajectories`,
         ``,
         `# 3. Score out of sim and build the capability dashboard`,
         `usersim eval --trajectories output/trajectories --out output/evaluations --scorers auto`,
         `usersim report --trajectories output/trajectories --evaluations output/evaluations --out output/report/`,
+        ...selectBlock,
       ].join("\n")
     : [
         `# 1. Simulate multi-turn trajectories`,
         `usersim simulate --locale ${locale} --num-rows ${numRows} --max-turns ${maxTurns} \\`,
-        `  --probe-mix "${probe}=1.0"${judgeFlag} --out output/trajectories`,
+        `  --probe-mix "${probe}=1.0" --out output/trajectories`,
         ``,
         `# 2. Score out of sim (rubric judge + rule-based + probe default_scorers)`,
         `usersim eval --trajectories output/trajectories --out output/evaluations --scorers auto`,
         ``,
         `# 3. Render the offline capability dashboard`,
         `usersim report --trajectories output/trajectories --evaluations output/evaluations --out output/report/`,
+        ...selectBlock,
       ].join("\n");
 
   // The terminal shows a "$" prompt before each command; the copied text stays plain so it pastes into a shell.
@@ -135,8 +146,8 @@ export function SimulationLauncher() {
       <style dangerouslySetInnerHTML={{ __html: GLOBE_STYLE_CSS + SIM_LAUNCHER_CSS }} />
       <div className="us-gs-frame">
         <div className="us-gs-hdr">
-          <div className="us-gs-kicker">Run configurator</div>
-          <div className="us-gs-title">Interactive Run Configurator &amp; Command Builder</div>
+          <div className="us-gs-kicker">CLI workflow builder</div>
+          <div className="us-gs-title">Configure a simulation and build copy-pasteable commands</div>
           <div className="us-gs-sub">Choose who to simulate and for how long; the pipeline preview shows what each command does.</div>
         </div>
         <div className="us-gs-body">
@@ -147,7 +158,11 @@ export function SimulationLauncher() {
                 id="us-sim-locale"
                 value={locale}
                 onChange={(e) => {
-                  setLocale(e.target.value as LocaleCode);
+                  const nextLocale = e.target.value as LocaleCode;
+                  setLocale(nextLocale);
+                  if (probe === "financial_services" && FINANCE_UNSUPPORTED_LOCALES.has(nextLocale)) {
+                    setProbe("tool_calling");
+                  }
                   resetPreview();
                 }}
               >
@@ -169,11 +184,14 @@ export function SimulationLauncher() {
                   resetPreview();
                 }}
               >
-                {PROBE_CHOICES.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
+                {PROBE_CHOICES.map((p) => {
+                  const disabled = p.id === "financial_services" && FINANCE_UNSUPPORTED_LOCALES.has(locale);
+                  return (
+                    <option key={p.id} value={p.id} disabled={disabled}>
+                      {disabled ? `${p.label} (no ${locale} bank yet)` : p.label}
+                    </option>
+                  );
+                })}
               </select>
             </label>
 
@@ -218,9 +236,9 @@ export function SimulationLauncher() {
               </span>
             </label>
             <label>
-              <input type="checkbox" checked={noAssistantJudge} onChange={(e) => setNoAssistantJudge(e.target.checked)} />
+              <input type="checkbox" checked={curateSdg} onChange={(e) => setCurateSdg(e.target.checked)} />
               <span>
-                Skip per-turn assistant judge (<span className="us-gs-mono">--no-assistant-judge</span>; alters frustration)
+                Curate synthetic training data (<span className="us-gs-mono">usersim select --profile strict</span>)
               </span>
             </label>
           </div>

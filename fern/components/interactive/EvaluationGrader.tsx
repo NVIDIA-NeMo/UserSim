@@ -34,12 +34,12 @@ const RUBRIC_AXES: readonly { key: keyof EvalTurnItem["rubricScores"]; label: st
   { key: "language_appropriateness", label: "Language" },
 ];
 
-// the verdict pill colour for each turn severity
-const SEVERITY_PILL: Record<EvalTurnItem["severity"], string> = {
-  ok: "pass",
-  minor: "flagged",
-  major: "failed",
-  critical: "failed",
+// the verdict pill colour and label for each turn severity
+const SEVERITY_PILL: Record<EvalTurnItem["severity"], { cls: string; label: string }> = {
+  ok: { cls: "pass", label: "pass" },
+  minor: { cls: "flagged", label: "flagged" },
+  major: { cls: "failed", label: "failed" },
+  critical: { cls: "failed", label: "critical fail" },
 };
 
 // a 1-5 rubric score is red at 2 or below, amber at 3 and judge violet above
@@ -78,10 +78,10 @@ export function EvaluationGrader() {
       <style dangerouslySetInnerHTML={{ __html: GLOBE_STYLE_CSS + EVAL_GRADER_CSS }} />
       <div className="us-gs-frame">
         <div className="us-gs-hdr">
-          <div className="us-gs-kicker">Out-of-sim grader</div>
-          <div className="us-gs-title">Interactive Out-of-Sim Grader (Rubric Axes + Critical Scorer Checks)</div>
+          <div className="us-gs-kicker">Out-of-sim evaluation</div>
+          <div className="us-gs-title">Grade trajectories with rubric axes and critical checks</div>
           <div className="us-gs-sub">
-            Click each assistant turn to see how User Sim pairs 1-5 rubric scores with mechanical/ground-truth scorer checks, and why one ungrounded turn blocks the capability cell even when other turns score well.
+            Click each turn to see how 1-5 rubric axes pair with deterministic and tool-use scorer checks, and why a single critical grounding failure blocks the capability cell even when other turns score well.
           </div>
         </div>
         <div className="us-gs-body">
@@ -125,7 +125,9 @@ export function EvaluationGrader() {
                       <b>{item.turnLabel}</b>
                       <span className="us-gs-state">
                         {isScored ? (
-                          <span className={`us-gs-pill us-gs-pill--${SEVERITY_PILL[item.severity]}`}>{item.severity}</span>
+                          <span className={`us-gs-pill us-gs-pill--${SEVERITY_PILL[item.severity].cls}`}>
+                            {SEVERITY_PILL[item.severity].label}
+                          </span>
                         ) : (
                           <span className="us-gs-faint">Click to grade</span>
                         )}

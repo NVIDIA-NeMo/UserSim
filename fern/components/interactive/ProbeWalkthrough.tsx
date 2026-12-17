@@ -147,7 +147,9 @@ export function ProbeWalkthrough() {
         <div className="us-gs-hdr">
           <div className="us-gs-kicker">Probe walkthrough</div>
           <div className="us-gs-title">A probe, turn by turn</div>
-          <div className="us-gs-sub">The simulated user and your model or agent take turns; tool calls and the user-side Guard show up in between.</div>
+          <div className="us-gs-sub">
+            Step through four probe shapes: tool calling, discoverable financial workflows, multi-turn safety pressure, and guarded clinical disclosure.
+          </div>
         </div>
         <div className="us-gs-body">
           <div className="us-gs-row" role="tablist" aria-label="Select probe example" style={{ marginBottom: 12 }}>
