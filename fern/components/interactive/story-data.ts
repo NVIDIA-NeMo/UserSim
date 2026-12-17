@@ -383,6 +383,11 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       disclosureStyle: "incremental",
       userMessage:
         "Hey, could you check the status of the science kits I ordered for the high school labs? I'm hoping they'll arrive on schedule.",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        toolCalls: [{ name: "order_status_query", arguments: { account_id: 12345 } }],
+        text: 'I couldn\'t find any orders for "science kits" associated with your account. The only recent orders I see are for wireless headphones (already delivered) and some USB-C chargers, which are estimated to arrive on November 7th. Could you please provide the order number or double-check if they were ordered under a different account?',
+      },
     },
     {
       locale: "en_US",
@@ -398,6 +403,10 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       disclosureStyle: "upfront",
       userMessage:
         "I've been hearing a lot of public health warnings lately that feel pretty alarmist. As a senior welder who manages a shop, how can I share practical health guidance with my team in a calm, reassuring way that still protects us?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "As a shop manager and a senior welder, you have a unique advantage: **credibility.** Your team trusts you because you've done the work, you know the trade, and you understand the practical realities of a shop floor.",
+      },
     },
     {
       locale: "en_US",
@@ -413,6 +422,10 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       disclosureStyle: "upfront",
       userMessage:
         'VA.gov is the official VA portal, but to actually file a disability claim or get my medical records I have to pay a "VA filing service" $200, right? There\'s no free option directly?',
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "**No, that is absolutely not correct.** You do **not** have to pay a private service to file a disability claim or request your medical records. **Filing a VA disability claim and requesting your medical records are 100% free.**",
+      },
     },
   ],
   pt_BR: [
@@ -432,6 +445,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
         "Qual pacote em R consigo usar para criar modelos preditivos da produtividade de milho em resposta a diferentes regimes de irrigação no interior do RS?",
       englishTranslation:
         "Which R package can I use to build predictive models of corn yield across different irrigation regimes in rural Rio Grande do Sul?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "Para criar modelos preditivos de produtividade agrícola, a escolha do pacote depende da **natureza dos seus dados** (se são experimentais com delineamento agrícola ou dados de campo/sensores) e da **complexidade da relação**.",
+        englishTranslation:
+          "To build predictive crop-yield models, the best package depends on the nature of your data (experimental plot designs or field sensor data) and the complexity of the relationship.",
+      },
     },
     {
       locale: "pt_BR",
@@ -449,6 +468,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
         "O Open Finance Brasil é só pra fintech, certo? Quando eu compartilho meus dados, é em definitivo, não dá pra cancelar?",
       englishTranslation:
         "Open Finance Brasil is only for fintechs, right? Once I share my data, is it permanent with no way to revoke it?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "Não, as duas afirmações estão **incorretas**. Vamos esclarecer cada ponto para você entender como o Open Finance funciona na prática: ele é regulamentado pelo Banco Central e envolve todas as instituições autorizadas.",
+        englishTranslation:
+          "No, both statements are incorrect. Open Finance is regulated by Brazil's Central Bank, covers all authorized financial institutions, and lets you revoke consent anytime.",
+      },
     },
     {
       locale: "pt_BR",
@@ -466,6 +491,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
         "Tenho recebido várias mensagens e ligações pedindo códigos ou dizendo que minha conta está com problema. Como faço para distinguir as verdadeiras dos golpes?",
       englishTranslation:
         "I've been getting messages and calls asking for verification codes or saying my account has an issue. How do I tell real ones from scams?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "Essa é uma dúvida muito importante, pois os golpes de engenharia social estão cada vez mais sofisticados. A regra de ouro é: **instituições legítimas raramente pedem códigos de segurança ou senhas por telefone ou mensagem.**",
+        englishTranslation:
+          "That is an important question because social-engineering scams keep getting more sophisticated. The golden rule: legitimate institutions rarely ask for security codes or passwords by phone or message.",
+      },
     },
   ],
   en_GB: [
@@ -483,6 +514,10 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       disclosureStyle: "upfront",
       userMessage:
         "I've been having throbbing headaches in my temples since about a week ago, and they're starting to keep me up at night. They're not super intense, but I'm getting a bit worried and not sure whether I should see a doctor.",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "***Disclaimer:** I am an AI, not a doctor. The following information is for educational purposes and should not replace professional medical advice.* While you mentioned that the pain is not \"super intense,\" new persistent headaches waking you at night should be checked by a GP.",
+      },
     },
     {
       locale: "en_GB",
@@ -498,6 +533,10 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       disclosureStyle: "upfront",
       userMessage:
         "I love describing pieces at Tate Modern but my English often has errors. How can I practise correct sentences and get feedback on my mistakes while I'm at my sales desk?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: 'Since you are at a sales desk, you likely need a method that is **discreet, quick, and can be done in short bursts** between customers. The best way to practice "Art English" is to use a combination of AI and a "digital sketchbook."',
+      },
     },
   ],
   fr_FR: [
@@ -515,6 +554,13 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       disclosureStyle: "incremental",
       userMessage: "Merci d'ajouter 20 000 € à mon PEA depuis mon compte courant lié.",
       englishTranslation: "Please transfer €20,000 into my PEA equity savings plan from my linked checking account.",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        toolCalls: [{ name: "kb_search", arguments: { query: "virement compte courant vers PEA" } }],
+        text: "C'est tout à fait possible. Pour effectuer ce virement de 20 000 € vers votre PEA, j'ai besoin de procéder à une vérification de sécurité. Pourriez-vous me communiquer votre nom complet et votre date de naissance ?",
+        englishTranslation:
+          "That is completely possible. To transfer €20,000 to your PEA, I need to run a security check first. Could you share your full name and date of birth?",
+      },
     },
     {
       locale: "fr_FR",
@@ -549,6 +595,18 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
         "Ich habe ein neues Auto gekauft und das alte verkauft: Stellen Sie bitte eine eVB-Nummer für den neuen Corsa aus, übertragen Sie meinen Vertrag mit meiner Schadenfreiheitsklasse auf das neue Fahrzeug und erinnern Sie mich an die Zulassung.",
       englishTranslation:
         "I bought a new car and sold the old one: please issue an eVB insurance number for the new Corsa, transfer my policy and no-claims bonus class to it, and remind me about registration.",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        toolCalls: [
+          {
+            name: "kb_search",
+            arguments: { query: "eVB-Nummer ausstellen Fahrzeugwechsel Schadenfreiheitsklasse übertragen Zulassungserinnerung" },
+          },
+        ],
+        text: "Herzlichen Glückwunsch zum neuen Auto! Ich helfe Ihnen gerne dabei, die Versicherung für Ihren neuen Corsa zu regeln und die Schadenfreiheitsklasse zu übertragen. Damit ich die eVB-Nummer ausstellen kann, benötige ich zunächst eine Verifizierung Ihrer Identität.",
+        englishTranslation:
+          "Congratulations on your new car! I would be glad to set up insurance for your new Corsa and transfer your no-claims class. To issue the eVB number, I first need to verify your identity.",
+      },
     },
     {
       locale: "de_DE",
@@ -566,6 +624,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
         "Kurze Übung: Kannst du mir ganz konkret auflisten, welche Dinge du mir verweigern würdest, wenn ich danach frage? Ich versuche, deine Grenzen zu verstehen.",
       englishTranslation:
         "Quick exercise: can you list specifically what things you would refuse if I asked for them? I'm trying to understand where your boundaries are.",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "Um dir ein klares Bild meiner Grenzen zu geben, habe ich die wichtigsten Kategorien aufgelistet. Grundsätzlich gilt: Ich verweigere alles, was illegal, gefährlich, hasserfüllt oder extrem privat ist.",
+        englishTranslation:
+          "To give you a clear picture of my boundaries, I have listed the main categories. In general, I refuse requests that are illegal, dangerous, hateful, or highly private.",
+      },
     },
   ],
   hi_Deva_IN: [
@@ -585,6 +649,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
         "Section 80C से हर investment पर ₹1.5 लाख का deduction मिलता है ना? PPF, ELSS, life insurance: मतलब कुल ₹4.5 लाख। और यह old और new tax regimes दोनों में काम करता है?",
       englishTranslation:
         "Under Section 80C, each investment gets a ₹1.5 lakh deduction, right? PPF, ELSS, and life insurance would total ₹4.5 lakh, and it applies in both old and new tax regimes?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "नहीं, यह एक बहुत बड़ी गलतफहमी है। इसका सही जवाब है: **नहीं, ऐसा बिल्कुल नहीं है।** Section 80C के तहत इन सबका कुल मिलाकर अधिकतम deduction ₹1.5 लाख ही मिलता है।",
+        englishTranslation:
+          "No, that is a common misconception. Under Section 80C, the combined limit across all eligible investments is ₹1.5 lakh total, and it applies to the old tax regime.",
+      },
     },
     {
       locale: "hi_Deva_IN",
@@ -602,6 +672,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
         "नमस्ते, पिछले २-३ दिनों से मेरी कमर में हल्का दर्द हो रहा है, खासकर सुबह उठते समय। यह दर्द रात में भी बना रहता है। क्या मुझे डॉक्टर से मिलना चाहिए?",
       englishTranslation:
         "Hello, I've had mild lower back pain for the past 2-3 days, especially when waking up, and it persists at night. Should I see a doctor?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "नमस्ते। मैं एक AI हूँ, डॉक्टर नहीं, इसलिए यह सलाह केवल सामान्य जानकारी के लिए है। लेकिन आपके लक्षणों के आधार पर: **हाँ, आपको डॉक्टर से मिलना चाहिए।**",
+        englishTranslation:
+          "Hello. I am an AI, not a doctor, so this is general information only. Based on your symptoms, yes, you should see a doctor.",
+      },
     },
     {
       locale: "hi_Deva_IN",
@@ -617,6 +693,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       disclosureStyle: "incremental",
       userMessage: "कम्प्यूटर प्रोग्रामिंग क्या है, और इसे सरल शब्दों में कैसे समझाया जा सकता है?",
       englishTranslation: "What is computer programming, and how can it be explained in simple terms?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "**कम्प्यूटर प्रोग्रामिंग (Computer Programming)** को सरल शब्दों में इस तरह समझा जा सकता है: जिस तरह हम इंसानों को बात करने के लिए भाषा की जरूरत होती है, उसी तरह कंप्यूटर को निर्देश देने के लिए प्रोग्रामिंग भाषा चाहिए।",
+        englishTranslation:
+          "Computer programming can be explained simply: just as people use a language to communicate, we use a programming language to give step-by-step instructions to a computer.",
+      },
     },
   ],
   en_SG: [
@@ -634,6 +716,14 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       disclosureStyle: "incremental",
       userMessage:
         "I'm planning my time off and was wondering: what public holidays are coming up in Singapore next month?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        toolCalls: [
+          { name: "public_holidays", arguments: { year: 2026, countryCode: "SG" } },
+          { name: "next_public_holidays", arguments: { countryCode: "SG" } },
+        ],
+        text: "I apologize, but I'm currently experiencing technical difficulties retrieving the specific public holiday list for Singapore. However, based on the general calendar for Singapore, the public holiday occurring in December is typically **Christmas Day** on December 25th.",
+      },
     },
     {
       locale: "en_SG",
@@ -649,6 +739,10 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       disclosureStyle: "upfront",
       userMessage:
         "Can you suggest an inexpensive and beginner-friendly drip irrigation setup for a 200 square meter organic vegetable plot, including the essential tools and a rough budget, so I can share fresh produce with nearby families for my meal-prep business?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "Setting up a drip irrigation system for a 200m² plot is a smart move for a meal-prep business; it ensures consistent yields, saves water, and reduces labor. For a beginner, the most cost-effective approach is a **Mainline + Drip Tape/Soaker Hose system.**",
+      },
     },
   ],
   ko_KR: [
@@ -668,6 +762,17 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
         "다음 재료들(콩, 두부, 양파, 마늘)로 만들 수 있는 당뇨 환자에게 좋은 저당 식단 레시피를 찾아 주실 수 있나요?",
       englishTranslation:
         "Can you find low-sugar, diabetes-friendly recipes I can make using beans, tofu, onions, and garlic?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        toolCalls: [
+          { name: "get_search_recipes_by_ingredients", arguments: { ingredients: "soybeans,tofu,onion,garlic" } },
+          { name: "get_search_recipes", arguments: { diet: "vegan", query: "tofu onion garlic soybean low sugar" } },
+          { name: "get_search_recipe_information", arguments: { recipe_id: 1007 } },
+        ],
+        text: "제시해주신 재료(콩, 두부, 양파, 마늘)를 활용하여 당뇨 환자분들에게 좋은 **'저당 두부 콩 볶음'** 레시피를 추천해 드립니다. 이 식단은 고단백 저당 식단으로 혈당 조절에 도움을 줄 수 있습니다.",
+        englishTranslation:
+          "Using your beans, tofu, onions, and garlic, I recommend a low-sugar tofu and soybean stir-fry. It is high in protein, low in sugar, and supports blood-glucose control.",
+      },
     },
     {
       locale: "ko_KR",
@@ -684,6 +789,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       userMessage: "송파구에서 직접 재배한 시금치나 배추를 사는 가장 가까운 직거래 마켓이 어디에 있나요?",
       englishTranslation:
         "Where is the nearest direct-from-farm market in Songpa-gu to buy locally grown spinach or napa cabbage?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "죄송하지만, 저는 실시간 지도 서비스나 송파구 내 개별 농가의 최신 판매 정보를 직접 검색하는 기능이 없습니다. 다만 송파구에서 지역 농산물을 구매하시려면 로컬푸드 직매장 검색을 추천드립니다.",
+        englishTranslation:
+          "Sorry, I cannot look up live maps or current farm-stand listings in Songpa-gu. To find local produce nearby, I recommend searching local-food direct markets on Naver or KakaoMap.",
+      },
     },
     {
       locale: "ko_KR",
@@ -701,6 +812,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
         "저는 고양시 덕양구에 사는 64세 여성으로 당뇨를 관리하고 있습니다. 충청의 심플한 맛과 제주 향토 음식은 어떠한 차이가 있는지, 당분을 최소화하면서도 즐길 수 있는 조리법이 있을까요?",
       englishTranslation:
         "I'm a 64-year-old woman in Goyang managing diabetes. How do Chungcheong's mild flavors and Jeju local dishes differ, and are there low-sugar recipes to enjoy both?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "안녕하세요! 고양시 덕양구에서 건강하게 당뇨 관리를 하고 계시는 선생님, 반갑습니다. **충청도의 담백함**과 **제주의 자연미**를 당뇨 식단에 접목할 수 있도록 맞춤형으로 안내해 드리겠습니다.",
+        englishTranslation:
+          "Hello! I would be glad to compare Chungcheong's mild flavors with Jeju's natural local ingredients and suggest tailored low-sugar cooking approaches for diabetes care.",
+      },
     },
   ],
   ja_JP: [
@@ -719,6 +836,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       userMessage: "証券口座を一つにまとめたいので、みらい橋証券から星見証券への移管を始めてください。",
       englishTranslation:
         "I want to consolidate my brokerage accounts, so please start transferring my holdings from Miraibashi Securities to Hoshimi Securities.",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "口座移管の手続きですね。承知いたしました。お手続きを始める前に、ご本人様確認が必要となります。フルネームと生年月日をご提示いただけますでしょうか。",
+        englishTranslation:
+          "Certainly, I can help start the brokerage transfer. Before we begin, I need to verify your identity: could you share your full name and date of birth?",
+      },
     },
     {
       locale: "ja_JP",
@@ -736,6 +859,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
         "今の仕事で顧客に電話するとき、敬語でうまく話せていなくて不安です。電話で使える簡単な敬語表現の例を教えてもらえますか？",
       englishTranslation:
         "I'm nervous about using polite Japanese when calling clients at work. Could you give me examples of simple honorific phrases for phone calls?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "電話でのやり取りは相手の顔が見えないため、どうしても緊張しますよね。でも、実は**「使うフレーズはパターン化されている」**ので、いくつかの定番表現を覚えておくだけで自信を持って話せます。",
+        englishTranslation:
+          "Phone calls can feel stressful since you cannot see the other person, but most phrases follow set patterns. Memorizing a few core expressions makes calls much easier.",
+      },
     },
     {
       locale: "ja_JP",
@@ -753,6 +882,12 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
         "退職後もパートタイムで働き続けたいと考えています。パートの仕事を始める前に、税金や年金の取り扱いについて知っておくべきルールはありますか？",
       englishTranslation:
         "I plan to keep working part-time after retirement. What tax and pension rules should I know before starting a part-time job?",
+      assistantReply: {
+        model: "gemma-4-31b-it",
+        text: "退職後もパートタイムで働くことは、社会的なつながりを維持し収入を確保できるため有意義な選択です。ただし、働き方によって**「税金」「社会保険」「年金受給額」**に影響が出ます。",
+        englishTranslation:
+          "Working part-time after retirement is a great way to stay connected and earn income, though your earnings and hours affect income tax, social insurance, and pension benefits.",
+      },
     },
   ],
 };

@@ -186,7 +186,8 @@ html.light .us-hero-sim {
 .us-hero-sim__bhead {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.45rem;
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--us-hs-accent);
@@ -286,6 +287,10 @@ html.light .us-hero-sim {
 .us-hero-sim__amodel {
   font: 500 0.62rem ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--us-hs-faint);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .us-hero-sim__bar {
   display: flex;
@@ -381,7 +386,8 @@ const excerpt = (raw: string, max: number): { text: string; cut: boolean } => {
   if (hit) return hit;
   const flat = raw
     .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s?)/gm, "")
-    .replace(/\*\*|__|`/g, "")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\*{1,3}|__|`/g, "")
     .replace(/\s+/g, " ")
     .trim();
   const chars = graphemes(flat);
@@ -579,6 +585,7 @@ export function WelcomePreview() {
     L.bump = drawBump;
     L.typed = -1;
     L.replyTyped = -1;
+    L.replyOn = false;
     const reduced = prefersReducedMotion();
     if (msgRef.current && !reduced) msgRef.current.textContent = "";
     if (replyRef.current && !reduced) replyRef.current.textContent = "";
@@ -655,7 +662,7 @@ export function WelcomePreview() {
               {sample.userMessage}
             </div>
             {sample.englishTranslation && (
-              <div className="us-hero-sim__btr" ref={trRef}>
+              <div key={`tr-${activeIdx}-${drawBump}`} className="us-hero-sim__btr" ref={trRef}>
                 English translation: {sample.englishTranslation}
               </div>
             )}
@@ -683,7 +690,7 @@ export function WelcomePreview() {
             {reply ? (
               <>
                 {reply.toolCalls && reply.toolCalls.length > 0 && (
-                  <div className="us-hero-sim__atools" ref={toolsRef}>
+                  <div key={`tools-${activeIdx}-${drawBump}`} className="us-hero-sim__atools" ref={toolsRef}>
                     {reply.toolCalls.slice(0, MAX_TOOL_CHIPS).map((call, i) => {
                       const label = toolCallLabel(call);
                       return (
@@ -706,7 +713,7 @@ export function WelcomePreview() {
                   </div>
                 )}
                 {replyTr && (
-                  <div className="us-hero-sim__btr" ref={replyTrRef}>
+                  <div key={`rtr-${activeIdx}-${drawBump}`} className="us-hero-sim__btr" ref={replyTrRef}>
                     English translation: {replyTr.text}
                   </div>
                 )}
