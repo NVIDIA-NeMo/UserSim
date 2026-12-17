@@ -36,12 +36,12 @@ Simulate a statistically representative population of users, sampled from person
 
 Most teams either hand-test their models and agents or wait for production traffic to expose real failures. Both over-represent early adopters and miss the long tail of locales, demographics, interaction styles, and multi-turn agentic edge cases. Prompting an LLM to "act as a user" does not close that gap: it produces unrealistically polite, articulate, homogeneous users.
 
-Static benchmarks define tasks first and bolt on generic users second. **NeMo User Sim inverts that.** Every run answers four questions in sequence:
+Static benchmarks define fixed tasks first and bolt on generic prompts second. **NeMo User Sim inverts that:** it uses who people are (where they live, their education, occupation, interests, and native language) and how they communicate to drive genuinely diverse multi-turn interactions. That population-driven diversity enables both far more comprehensive evaluation than static benchmarks can provide and diverse synthetic data generation across four layered stages:
 
-1. **Who is the user?** Sample individuals from census-grounded persona datasets written natively in each region's language.
-2. **How do they behave?** Map each persona's OCEAN personality traits to an interaction style (`cooperative` through `confrontational`), disclosure pacing, and reactive frustration.
-3. **What are they trying to do?** Pair the user with one of 14 probes covering open-ended chat, tutoring, sovereign-AI knowledge, multi-turn safety pressure, tool calling, financial workflows, clinical disclosure, and identity attribution.
-4. **How well did the assistant handle it?** Score stored trajectories out of band with LLM judge ensembles and per-probe scorers, so iterating on rubrics never re-simulates a conversation.
+1. **Persona sampling:** Draw statistically representative individuals from persona datasets (such as census-grounded Nemotron-Personas) written natively in each region's language.
+2. **Behavioral modeling:** Map each persona's OCEAN personality traits to an interaction style (`cooperative` through `confrontational`), disclosure pacing, and reactive frustration.
+3. **Task & capability probing:** Pair each persona with one of 14 probes covering open-ended chat, tutoring, sovereign-AI knowledge, multi-turn safety pressure, tool calling, financial workflows, clinical disclosure, and identity attribution, letting the persona approach the task in their own voice.
+4. **Out-of-sim evaluation & curation:** Score stored trajectories out of band with LLM judge ensembles and per-probe scorers, or filter them into quality-gated training datasets without re-simulating conversations.
 
 <Frame caption="Simulated multi-turn conversations across France, Japan, India, Brazil, and the USA, pairing census-grounded personas and OCEAN styles with distinct probes.">
   ![Simulated conversations in five countries across five probes, ending on a map of 1,000 simulated trajectories.](/images/simulated_conversations.gif)
