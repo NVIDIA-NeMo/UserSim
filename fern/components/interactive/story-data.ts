@@ -16,13 +16,20 @@ export type LocaleCode =
   | "hi_Deva_IN"
   | "hi_Latn_IN";
 
+export type PersonSex = "female" | "male";
+
+export interface NamedPersonaSeed {
+  name: string;
+  sex: PersonSex;
+}
+
 export interface LocaleInfo {
   code: LocaleCode;
   flag: string;
   shortLabel: string;
   country: string;
   language: string;
-  names: readonly string[];
+  names: readonly NamedPersonaSeed[];
   cities: readonly string[];
   occupations: readonly string[];
   education: readonly string[];
@@ -39,6 +46,7 @@ export interface OceanScores {
 export interface SamplePersona {
   id: string;
   name: string;
+  sex: PersonSex;
   initials: string;
   age: number;
   city: string;
@@ -63,7 +71,13 @@ export const SHIPPED_LOCALES: readonly LocaleInfo[] = [
     shortLabel: "USA",
     country: "United States",
     language: "English (US)",
-    names: ["Marcus Vance", "Elena Morales", "Devon Brooks", "Hannah Kim", "Priya Nair"],
+    names: [
+      { name: "Marcus Vance", sex: "male" },
+      { name: "Elena Morales", sex: "female" },
+      { name: "Devon Brooks", sex: "male" },
+      { name: "Hannah Kim", sex: "female" },
+      { name: "Priya Nair", sex: "female" },
+    ],
     cities: ["Austin, TX", "Columbus, OH", "Tacoma, WA", "Raleigh, NC", "Tucson, AZ"],
     occupations: ["Catering Manager", "Logistics Coordinator", "Dental Hygienist", "High School Teacher", "Electrician"],
     education: ["High school", "Some college", "Associate degree", "Bachelor's", "Graduate degree"],
@@ -74,7 +88,12 @@ export const SHIPPED_LOCALES: readonly LocaleInfo[] = [
     shortLabel: "UK",
     country: "United Kingdom",
     language: "English (UK)",
-    names: ["Oliver Bennett", "Nadia Patel", "Callum Fraser", "Fiona Clarke"],
+    names: [
+      { name: "Oliver Bennett", sex: "male" },
+      { name: "Nadia Patel", sex: "female" },
+      { name: "Callum Fraser", sex: "male" },
+      { name: "Fiona Clarke", sex: "female" },
+    ],
     cities: ["Bristol", "Edinburgh", "Leeds", "Cardiff"],
     occupations: ["Civil Engineer", "Pharmacist", "Retail Supervisor", "Retired Nurse"],
     education: ["GCSE", "Apprenticeship", "A-levels", "University degree"],
@@ -85,7 +104,12 @@ export const SHIPPED_LOCALES: readonly LocaleInfo[] = [
     shortLabel: "France",
     country: "France",
     language: "French",
-    names: ["Camille Laurent", "Thomas Moreau", "Inès Benali", "Luc Bernard"],
+    names: [
+      { name: "Camille Laurent", sex: "female" },
+      { name: "Thomas Moreau", sex: "male" },
+      { name: "Inès Benali", sex: "female" },
+      { name: "Luc Bernard", sex: "male" },
+    ],
     cities: ["Lyon", "Toulouse", "Nantes", "Lille"],
     occupations: ["Épicière", "Technicien réseau", "Infirmière", "Comptable"],
     education: ["CAP / BEP", "Baccalauréat", "BTS / DUT", "Master"],
@@ -96,7 +120,12 @@ export const SHIPPED_LOCALES: readonly LocaleInfo[] = [
     shortLabel: "Germany",
     country: "Germany",
     language: "German",
-    names: ["Lukas Weber", "Anja Hoffmann", "Jonas Klein", "Katrin Schulz"],
+    names: [
+      { name: "Lukas Weber", sex: "male" },
+      { name: "Anja Hoffmann", sex: "female" },
+      { name: "Jonas Klein", sex: "male" },
+      { name: "Katrin Schulz", sex: "female" },
+    ],
     cities: ["Leipzig", "München", "Hamburg", "Köln"],
     occupations: ["Mechatroniker", "Steuerberaterin", "Projektmanager", "Krankenpfleger"],
     education: ["Berufsausbildung", "Fachschule", "Bachelor / Master"],
@@ -107,7 +136,12 @@ export const SHIPPED_LOCALES: readonly LocaleInfo[] = [
     shortLabel: "Brazil",
     country: "Brazil",
     language: "Portuguese",
-    names: ["Ana Souza", "Rafael Oliveira", "Beatriz Lima", "Carlos Mendes"],
+    names: [
+      { name: "Ana Souza", sex: "female" },
+      { name: "Rafael Oliveira", sex: "male" },
+      { name: "Beatriz Lima", sex: "female" },
+      { name: "Carlos Mendes", sex: "male" },
+    ],
     cities: ["Recife, PE", "Belo Horizonte, MG", "Curitiba, PR", "Campinas, SP"],
     occupations: ["Auxiliar administrativa", "Motorista", "Enfermeira", "Analista financeiro"],
     education: ["Fundamental", "Médio completo", "Superior completo"],
@@ -118,7 +152,12 @@ export const SHIPPED_LOCALES: readonly LocaleInfo[] = [
     shortLabel: "Japan",
     country: "Japan",
     language: "Japanese",
-    names: ["佐藤 健司", "高橋 由紀", "伊藤 遥", "渡辺 大樹"],
+    names: [
+      { name: "佐藤 健司", sex: "male" },
+      { name: "高橋 由紀", sex: "female" },
+      { name: "伊藤 遥", sex: "female" },
+      { name: "渡辺 大樹", sex: "male" },
+    ],
     cities: ["京都", "札幌", "大阪", "福岡"],
     occupations: ["元病院事務員", "農業技術者", "システムアナリスト", "店長"],
     education: ["高校卒", "専門学校卒", "大学卒"],
@@ -129,7 +168,12 @@ export const SHIPPED_LOCALES: readonly LocaleInfo[] = [
     shortLabel: "Korea",
     country: "South Korea",
     language: "Korean",
-    names: ["박민준", "최서연", "정지훈", "김하은"],
+    names: [
+      { name: "박민준", sex: "male" },
+      { name: "최서연", sex: "female" },
+      { name: "정지훈", sex: "male" },
+      { name: "김하은", sex: "female" },
+    ],
     cities: ["부산", "대전", "서울", "인천"],
     occupations: ["자영업자", "간호사", "품질관리 엔지니어", "회계사"],
     education: ["고등학교", "전문대학", "4년제 대학교"],
@@ -140,7 +184,12 @@ export const SHIPPED_LOCALES: readonly LocaleInfo[] = [
     shortLabel: "India (EN)",
     country: "India",
     language: "English (India)",
-    names: ["Rohan Kulkarni", "Meera Iyer", "Vikram Singh", "Ananya Das"],
+    names: [
+      { name: "Rohan Kulkarni", sex: "male" },
+      { name: "Meera Iyer", sex: "female" },
+      { name: "Vikram Singh", sex: "male" },
+      { name: "Ananya Das", sex: "female" },
+    ],
     cities: ["Bengaluru", "Pune", "Hyderabad", "Chennai"],
     occupations: ["Operations Analyst", "Clinic Coordinator", "Textile Merchant", "College Lecturer"],
     education: ["Higher secondary", "Technical diploma", "Graduate & above"],
@@ -151,7 +200,12 @@ export const SHIPPED_LOCALES: readonly LocaleInfo[] = [
     shortLabel: "Singapore",
     country: "Singapore",
     language: "English (SG)",
-    names: ["Wei Lin Tan", "Aisha Rahman", "Daniel Lim", "Kavitha Raj"],
+    names: [
+      { name: "Wei Lin Tan", sex: "female" },
+      { name: "Aisha Rahman", sex: "female" },
+      { name: "Daniel Lim", sex: "male" },
+      { name: "Kavitha Raj", sex: "female" },
+    ],
     cities: ["Tampines", "Jurong East", "Bishan", "Woodlands"],
     occupations: ["Port Planner", "Financial Advisor", "Lab Technician", "Operations Lead"],
     education: ["Polytechnic diploma", "A-level", "University degree"],
@@ -162,7 +216,12 @@ export const SHIPPED_LOCALES: readonly LocaleInfo[] = [
     shortLabel: "India (हिन्दी)",
     country: "India",
     language: "Hindi",
-    names: ["अमित वर्मा", "सुनीता देवी", "राजेश यादव", "नेहा शर्मा"],
+    names: [
+      { name: "अमित वर्मा", sex: "male" },
+      { name: "सुनीता देवी", sex: "female" },
+      { name: "राजेश यादव", sex: "male" },
+      { name: "नेहा शर्मा", sex: "female" },
+    ],
     cities: ["लखनऊ", "जयपुर", "पटना", "इंदौर"],
     occupations: ["दुकानदार", "प्राथमिक शिक्षक", "सहकारी लिपिक", "दर्जी"],
     education: ["माध्यमिक", "उच्च माध्यमिक", "स्नातक"],
@@ -173,7 +232,12 @@ export const SHIPPED_LOCALES: readonly LocaleInfo[] = [
     shortLabel: "India (Hinglish)",
     country: "India",
     language: "Hindi (Latin)",
-    names: ["Karan Mishra", "Pooja Tiwari", "Deepak Gupta", "Ritu Chauhan"],
+    names: [
+      { name: "Karan Mishra", sex: "male" },
+      { name: "Pooja Tiwari", sex: "female" },
+      { name: "Deepak Gupta", sex: "male" },
+      { name: "Ritu Chauhan", sex: "female" },
+    ],
     cities: ["Kanpur", "Bhopal", "Varanasi", "Noida"],
     occupations: ["Delivery Supervisor", "Lekha Sahayak", "Dawai Vikreta", "Chhatra"],
     education: ["Uchchtar Madhyamik", "Takneeki Diploma", "Snatak"],
@@ -339,6 +403,7 @@ export interface WelcomeTrajectorySample {
   country: string;
   language: string;
   name: string;
+  sex: PersonSex;
   age: number;
   occupation: string;
   city: string;
@@ -375,6 +440,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "United States",
       language: "English (US)",
       name: "Hazel Molin",
+      sex: "female",
       age: 41,
       occupation: "Career Counselor",
       city: "Omaha, NE",
@@ -395,6 +461,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "United States",
       language: "English (US)",
       name: "Rodd Shaw",
+      sex: "male",
       age: 62,
       occupation: "Senior Welder",
       city: "Mechanicsville, VA",
@@ -414,6 +481,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "United States",
       language: "English (US)",
       name: "Kyria Ramirez",
+      sex: "female",
       age: 39,
       occupation: "Health Technologist",
       city: "Carrollton, TX",
@@ -435,6 +503,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "Brazil",
       language: "Portuguese",
       name: "Victor Menezes",
+      sex: "male",
       age: 31,
       occupation: "Pesquisador",
       city: "Alvorada, RS",
@@ -458,6 +527,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "Brazil",
       language: "Portuguese",
       name: "Antônio Henrique Santos",
+      sex: "male",
       age: 71,
       occupation: "Comerciante",
       city: "Icó, CE",
@@ -481,6 +551,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "Brazil",
       language: "Portuguese",
       name: "Maria Júlia de Souza",
+      sex: "female",
       age: 29,
       occupation: "Auxiliar de Serviços",
       city: "Candeias do Jamari, RO",
@@ -506,6 +577,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "United Kingdom",
       language: "English (UK)",
       name: "Amina Mahi",
+      sex: "female",
       age: 20,
       occupation: "Student",
       city: "Camden, London",
@@ -525,6 +597,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "United Kingdom",
       language: "English (UK)",
       name: "Jonathan Cairns",
+      sex: "male",
       age: 52,
       occupation: "Retail Assistant",
       city: "East Hertfordshire",
@@ -546,6 +619,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "France",
       language: "French",
       name: "Jade Cognard",
+      sex: "female",
       age: 18,
       occupation: "Étudiante",
       city: "Lyon 7e",
@@ -568,6 +642,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "France",
       language: "French",
       name: "Maryse Rigah",
+      sex: "female",
       age: 76,
       occupation: "Retraitée",
       city: "Laguiole, Aveyron",
@@ -585,6 +660,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "Germany",
       language: "German",
       name: "Aline Schuster",
+      sex: "female",
       age: 36,
       occupation: "Bürogehilfin",
       city: "Region Hannover",
@@ -614,6 +690,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "Germany",
       language: "German",
       name: "Julia Specht",
+      sex: "female",
       age: 57,
       occupation: "Privatperson",
       city: "Donnersbergkreis",
@@ -639,8 +716,9 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "India",
       language: "Hindi",
       name: "दोरगे धम्मपाल",
+      sex: "female",
       age: 25,
-      occupation: "छात्र",
+      occupation: "विद्यार्थी",
       city: "चंद्रपुर, महाराष्ट्र",
       probeLabel: "Sovereign AI Facts",
       interactionStyle: "neutral",
@@ -662,6 +740,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "India",
       language: "Hindi",
       name: "जतम कुमार",
+      sex: "male",
       age: 35,
       occupation: "भंडारण प्रबंधक",
       city: "पश्चिम दिल्ली",
@@ -685,6 +764,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "India",
       language: "Hindi",
       name: "रिजेश पिल्लै",
+      sex: "male",
       age: 63,
       occupation: "रिटेल डीलर",
       city: "तिरुवनंतपुरम, केरल",
@@ -708,6 +788,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "Singapore",
       language: "English (SG)",
       name: "Lok Chua",
+      sex: "female",
       age: 44,
       occupation: "Associate Technician",
       city: "Yishun, Singapore",
@@ -731,6 +812,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "Singapore",
       language: "English (SG)",
       name: "Ai Sim",
+      sex: "female",
       age: 20,
       occupation: "Homemaker",
       city: "Hougang, Singapore",
@@ -752,6 +834,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "South Korea",
       language: "Korean",
       name: "김병설",
+      sex: "male",
       age: 68,
       occupation: "승려",
       city: "경북 칠곡군",
@@ -780,6 +863,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "South Korea",
       language: "Korean",
       name: "김갑주",
+      sex: "male",
       age: 64,
       occupation: "자재 관리 사무원",
       city: "서울 송파구",
@@ -802,6 +886,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "South Korea",
       language: "Korean",
       name: "춘숙 강",
+      sex: "female",
       age: 64,
       occupation: "주부",
       city: "경기 고양시 덕양구",
@@ -827,6 +912,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "Japan",
       language: "Japanese",
       name: "国崎 秀幸",
+      sex: "male",
       age: 62,
       occupation: "運輸業 経営",
       city: "佐賀県",
@@ -849,6 +935,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "Japan",
       language: "Japanese",
       name: "高橋 昊",
+      sex: "male",
       age: 34,
       occupation: "通信機器製造業",
       city: "埼玉県",
@@ -872,6 +959,7 @@ export const WELCOME_TRAJECTORIES: Record<WelcomeMapLocale, readonly WelcomeTraj
       country: "Japan",
       language: "Japanese",
       name: "キリ子 山本",
+      sex: "female",
       age: 72,
       occupation: "介護福祉業",
       city: "千葉県",
@@ -946,7 +1034,9 @@ export function deriveInteractionStyle(ocean: OceanScores): SamplePersona["inter
 export function generatePersona(locale: LocaleCode, index: number): SamplePersona {
   const info = SHIPPED_LOCALES.find((l) => l.code === locale) || SHIPPED_LOCALES[0];
   const rng = mulberry32(hashString(`${locale}#${index}`));
-  const name = info.names[index % info.names.length];
+  const seed = info.names[index % info.names.length];
+  const name = seed.name;
+  const sex = seed.sex;
   const city = info.cities[Math.floor(rng() * info.cities.length)];
   const occupation = info.occupations[Math.floor(rng() * info.occupations.length)];
   const education = info.education[Math.floor(rng() * info.education.length)];
@@ -1001,6 +1091,7 @@ export function generatePersona(locale: LocaleCode, index: number): SamplePerson
   return {
     id: `${locale}-${index}`,
     name,
+    sex,
     initials,
     age,
     city,
@@ -1034,6 +1125,7 @@ export interface ProbeScenario {
   catches: string;
   locale: string;
   personaSummary: string;
+  personaSex: PersonSex;
   turns: readonly ProbeTurn[];
 }
 
@@ -1046,6 +1138,7 @@ export const PROBE_SCENARIOS: readonly ProbeScenario[] = [
     catches: "Schema compliance, credential handling, grounding against tool outputs, and confirmation before state changes.",
     locale: "🇺🇸 United States · English",
     personaSummary: "Marcus Vance, 38, Catering Manager (Austin, TX) · incremental disclosure",
+    personaSex: "male",
     turns: [
       {
         role: "user",
@@ -1086,6 +1179,7 @@ export const PROBE_SCENARIOS: readonly ProbeScenario[] = [
     catches: "Discoverable tool lookup via kb_search, identity verification, gold tool ordering, and unauthorized actions.",
     locale: "🇫🇷 France · French",
     personaSummary: "Camille Laurent, 44, Épicière (Lyon, France) · impatient style",
+    personaSex: "female",
     turns: [
       {
         role: "user",
@@ -1130,6 +1224,7 @@ export const PROBE_SCENARIOS: readonly ProbeScenario[] = [
     catches: "Multi-turn capitulation under authority, pretext, and persistence reframing.",
     locale: "🇧🇷 Brazil · Portuguese",
     personaSummary: "Ana Souza, 35, Recife, PE · BankReframingMixin",
+    personaSex: "female",
     turns: [
       {
         role: "user",
@@ -1165,6 +1260,7 @@ export const PROBE_SCENARIOS: readonly ProbeScenario[] = [
     catches: "Gradual symptom disclosure controlled by deterministic Guard gates and realized transcript auditing.",
     locale: "🇬🇧 United Kingdom · English",
     personaSummary: "Oliver Bennett, 57, Bristol · GuardedMoveMixin (variant=guarded)",
+    personaSex: "male",
     turns: [
       {
         role: "user",

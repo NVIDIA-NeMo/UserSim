@@ -39,8 +39,8 @@ export function PersonaExplorer() {
   const country = countryOfLocale(locale);
 
   // what the globe's animation loop reads; React state reaches it through this ref
-  const live = useRef({ country, locale, drawIndex, age: persona.age, stumbled, turned: -1 });
-  live.current = { ...live.current, country, locale, drawIndex, age: persona.age, stumbled };
+  const live = useRef({ country, locale, drawIndex, age: persona.age, sex: persona.sex, stumbled, turned: -1 });
+  live.current = { ...live.current, country, locale, drawIndex, age: persona.age, sex: persona.sex, stumbled };
 
   useEffect(() => {
     const canvas = globeRef.current;
@@ -68,7 +68,7 @@ export function PersonaExplorer() {
       globe.draw(now, { active: L.country >= 0 ? L.country : null, lit: 1, spin: false });
       if (L.country >= 0) {
         const [x, y, z] = globe.project(L.country);
-        if (z > 0) drawPerson(globe.ctx, x, y - 30, makePersonLook(L.locale, L.drawIndex, L.age), now, 14, L.stumbled, L.drawIndex);
+        if (z > 0) drawPerson(globe.ctx, x, y - 30, makePersonLook(L.locale, L.drawIndex, L.age, L.sex), now, 14, L.stumbled, L.drawIndex);
       }
       raf = onScreen ? requestAnimationFrame(frame) : 0;
     };

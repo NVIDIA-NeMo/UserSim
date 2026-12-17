@@ -45,7 +45,7 @@ const LOOK_OF_SCENARIO: readonly PersonLook[] = PROBE_SCENARIOS.map((s, i) => {
   const country = USER_SIM_COUNTRIES.find((c) => s.locale.includes(c.name));
   const code = SHIPPED_LOCALES.find((l) => country?.locales.includes(l.code))?.code ?? "en_US";
   const age = Number(/,\s*(\d{1,3})\s*,/.exec(s.personaSummary)?.[1] ?? 40);
-  return makePersonLook(code, i, age);
+  return makePersonLook(code, i, age, s.personaSex);
 });
 
 export function ProbeWalkthrough() {

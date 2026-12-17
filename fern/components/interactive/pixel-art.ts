@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { LocaleCode } from "./story-data";
+import type { LocaleCode, PersonSex } from "./story-data";
 
 export interface PersonLook {
   key: string;
@@ -66,26 +66,51 @@ function pick<T>(rng: () => number, arr: readonly T[]): T {
   return arr[Math.floor(rng() * arr.length)];
 }
 
-export function makePersonLook(locale: LocaleCode, index: number, age: number): PersonLook {
-  const rng = mulberry32(hashStr(`look|${locale}|${index}`));
-  let hairStyle = Math.floor(rng() * 5);
-  if (age > 58 && rng() < 0.35) hairStyle = 5;
-  if (rng() < 0.08) hairStyle = 6;
-  if (rng() < 0.07) hairStyle = 7;
-
+export function makePersonLook(
+  locale: LocaleCode,
+  index: number,
+  age: number,
+  sex: PersonSex = "female"
+): PersonLook {
+  const rng = mulberry32(hashStr(`look|${locale}|${index}|${sex}`));
+  const isEastAsia = locale === "ja_JP" || locale === "ko_KR";
+  const isSingapore = locale === "en_SG";
   const isIndia = locale.startsWith("hi_") || locale === "en_IN";
-  const top: PersonLook["top"] = isIndia && rng() < 0.38 ? "kurta" : pick(rng, TOPS.slice(0, 6));
-  const skinPool =
-    locale === "ja_JP" || locale === "ko_KR"
-      ? SKIN.slice(0, 3)
+
+  // Hair styles in drawFace:
+  // 0 = short, 1 = long straight, 2 = bun/ponytail, 3 = quiff,
+  // 4 = curly/textured, 5 = balding sides
+  let hairStyle: number;
+  if (sex === "female") {
+    const femaleStyles = isEastAsia || isSingapore || isIndia ? [1, 2, 0] : [1, 2, 0, 4];
+    hairStyle = pick(rng, femaleStyles);
+  } else {
+    const maleStyles = isEastAsia || isSingapore || isIndia ? [0, 3] : [0, 3, 4];
+    hairStyle = pick(rng, maleStyles);
+    if (age > 52 && rng() < 0.35) hairStyle = 5;
+  }
+
+  const top: PersonLook["top"] = isIndia && rng() < 0.4 ? "kurta" : pick(rng, TOPS.slice(0, 6));
+
+  const skinPool = isEastAsia
+    ? SKIN.slice(0, 3)
+    : isSingapore
+      ? SKIN.slice(0, 5)
       : isIndia
         ? SKIN.slice(2, 7)
-        : SKIN;
+        : locale === "pt_BR"
+          ? SKIN.slice(1, 7)
+          : SKIN.slice(0, 6);
+
   const hairPool =
-    locale === "ja_JP" || locale === "ko_KR" || isIndia ? HAIR.slice(0, 2) : HAIR;
+    isEastAsia || isSingapore || isIndia
+      ? HAIR.slice(0, 2)
+      : locale === "pt_BR"
+        ? HAIR.slice(0, 4)
+        : HAIR.slice(0, 6);
 
   const skin = pick(rng, skinPool);
-  const hair = age > 62 && rng() < 0.65 ? "#c9c6bf" : pick(rng, hairPool);
+  const hair = age > 60 && rng() < 0.65 ? "#c9c6bf" : pick(rng, hairPool);
   const cloth = pick(rng, CLOTH);
   const pants = pick(rng, PANTS);
   const shoes = pick(rng, SHOES);
@@ -93,12 +118,13 @@ export function makePersonLook(locale: LocaleCode, index: number, age: number): 
   const tie = pick(rng, CLOTH);
   const scarf = pick(rng, CLOTH);
   const glasses = rng() < (age > 45 ? 0.42 : 0.18);
-  const beard = hairStyle !== 1 && hairStyle !== 6 && rng() < 0.22;
-  const earring = rng() < 0.22;
-  const skirt = top !== "kurta" && rng() < 0.28;
+  const beard =
+    sex === "male" && age >= 24 && rng() < (isEastAsia ? 0.1 : isSingapore ? 0.15 : 0.32);
+  const earring = sex === "female" && hairStyle !== 6 && rng() < 0.42;
+  const skirt = sex === "female" && top !== "kurta" && rng() < 0.28;
 
   return {
-    key: `${locale}-${index}-${age}`,
+    key: `${locale}-${index}-${age}-${sex}`,
     skin,
     hair,
     hairStyle,

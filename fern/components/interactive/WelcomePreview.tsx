@@ -549,7 +549,7 @@ export function WelcomePreview() {
         }
         fg.setTransform(dpr, 0, 0, dpr, 0, 0);
         fg.clearRect(0, 0, size, size);
-        drawPerson(fg, size / 2, size / 2, makePersonLook(item.locale, L.bump, s.age), now, size / 2 - 7, talking, L.active);
+        drawPerson(fg, size / 2, size / 2, makePersonLook(item.locale, L.bump, s.age, s.sex), now, size / 2 - 7, talking, L.active);
       }
       const st = phase === "idle" && tt > TL.reply ? "REPLIED" : AGENT_STATE[phase];
       if (st !== lastState) {
