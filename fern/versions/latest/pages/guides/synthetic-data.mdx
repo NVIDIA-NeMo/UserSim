@@ -1,0 +1,80 @@
+---
+title: "Synthetic Data & Post-Training"
+description: "Close capability gaps by generating diverse, open-weight multi-turn trajectories, curating SFT and DPO datasets, or running online RL in NeMo Gym."
+---
+
+NeMo User Sim's second core workflow is **targeted synthetic data generation (SDG)**. Once an evaluation run surfaces capability gaps across specific locales, probes, or interaction styles, you use the same population-grounded simulation loop (powered by open-weight models) to generate diverse multi-turn conversations that directly cover those gaps.
+
+## The Closed-Loop Improvement Flywheel
+
+1. **Evaluate** your model or agent with strong frontier user and judge models (`usersim simulate` -> `usersim eval` -> `usersim report`).
+2. **Diagnose** blocked `capability x locale` cells and failing patterns in `triage_queue.json` and the capability dashboard.
+3. **Generate targeted SDG** with permissively licensed open-weight models focused on the failing locales and probes.
+4. **Curate or train** offline via `usersim select` (SFT / DPO) or online via [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) (RL / GRPO).
+5. **Re-evaluate** on the exact same materialized users (`--inputs`) to confirm the gap closed without regressions elsewhere.
+
+## Generating High-Quality Synthetic Trajectories
+
+Synthetic data runs typically use a dedicated open-weight models TOML (`--models open_weights.toml`) separate from your frontier evaluation config (see [Models, Providers & Agents](/guides/connecting-models#choosing-model-stacks-evaluation-vs-synthetic-training-data)).
+
+```bash
+# Live / billable: generate targeted multi-turn trajectories with open-weight models
+usersim simulate \
+  --locale ja_JP --locale hi_Deva_IN --locale de_DE \
+  --num-rows 500 --max-turns 6 \
+  --probe-mix 'tool_calling=0.6,sov_ai_facts=0.4' \
+  --max-assistant-attempts 3 \
+  --models open_weights.toml \
+  --out output/sdg_trajectories
+```
+
+### Judge-Gated Resampling (`--max-assistant-attempts`)
+
+For synthetic data generation, setting `--max-assistant-attempts N` (with `N > 1`) turns the per-turn assistant judge into a rejection-sampling filter:
+
+- When an assistant reply fails the per-turn judge (for example, an ungrounded tool claim in `tool_calling`), User Sim rolls back the turn cleanly via `take_turn_snapshot` / `restore_turn_snapshot` (undoing counters, warnings, traces, and probe turn state such as held credentials) and resamples a fresh assistant reply within the attempt budget.
+- Resampling is supported by default on non-tool probes and on `tool_calling` (`supports_assistant_resampling = True`). Probes with side-effectful `after_assistant_turn` state (`financial_services`, `safety_agentic`) cap attempts to `1`.
+- `--max-assistant-attempts > 1` requires the per-turn assistant judge to stay enabled (cannot be combined with `--no-assistant-judge`).
+
+### Reasoning Traces (`reasoning_content`)
+
+Captured `reasoning_content` is stored on assistant messages by default and travels with `usersim select` exports, making multi-turn trajectories directly usable for reasoning-model post-training. If your training pipeline does not consume thinking traces, pass `--no-store-reasoning` to `usersim simulate`.
+
+## Curating SFT Datasets Offline (`usersim select`)
+
+After scoring the synthetic trajectories with `usersim eval --scorers auto`, curate the passing subset completely offline with zero LLM calls:
+
+```bash
+# Free / offline: filter, stratify across locales and probes, and hold out 10%
+usersim select \
+  --trajectories output/sdg_trajectories \
+  --evaluations output/sdg_evaluations \
+  --profile strict \
+  --stratify-by locale,probe_family \
+  --holdout-fraction 0.1 \
+  --out output/curated_sft
+```
+
+- **Quality and Sim Health gates:** `strict` enforces per-axis score floors alongside simulator-health caps (`n_user_role_violations`, `n_user_language_violations`, `n_fourth_wall_triggers`, `n_assistant_inline_failures`), writing a funnel manifest explaining every kept or dropped row.
+- **Balanced diversity:** `--stratify-by` uses deterministic water-filling allocation and top-K ranking within each stratum so high-volume locales or probes do not crowd out harder ones.
+- **Privacy defaults:** `usersim select` exports derived persona attributes (`age_bin`, `interaction_style`) by default and omits verbatim persona narratives and protected attributes unless explicitly opted in via `--schema full` or group tokens (`persona_verbatim`, `persona_protected`).
+
+## Building Preference Pairs (DPO) on Identical Inputs
+
+To generate clean chosen-vs.-rejected preference pairs without persona or task confounders:
+
+```bash
+# 1. Offline: materialize identical users and scenarios once
+usersim simulate --locale en_US --locale pt_BR --num-rows 200 \
+  --probe-mix 'tool_calling=1.0' --materialize-inputs --out dpo_rows.jsonl
+
+# 2. Live: run two open-weight teacher/candidate setups over the exact same rows
+usersim simulate --inputs dpo_rows.jsonl --models teacher_a.toml --out output/dpo_trajectories
+usersim simulate --inputs dpo_rows.jsonl --models teacher_b.toml --out output/dpo_trajectories
+```
+
+Score both runs with `usersim eval` and join on `input_id` to pair stronger vs. weaker trajectories on the exact same simulated person and scenario.
+
+## Online RL Training in NeMo Gym
+
+For online policy optimization (such as GRPO), connect User Sim directly to [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) through `ProbeEpisodeRuntime`. NeMo Gym steps the exact same native probe loop, turns scorer verdicts into episode rewards (`0.0` if `should_succeed(state)` is `False`), and masks user and tool tokens so gradients apply only to assistant tokens. See [Training Data & NeMo Gym](/concepts/training-and-gym) and [External Probe Runtime](/extending/external-runtime).
