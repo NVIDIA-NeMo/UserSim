@@ -139,6 +139,9 @@ export function PersonaExplorer() {
                     Language: <b>{persona.language}</b>
                   </span>
                   <span className="us-gs-tag">
+                    Topic: <b>{persona.topic}</b>
+                  </span>
+                  <span className="us-gs-tag">
                     Interaction style: <b>{persona.interactionStyle}</b>
                   </span>
                   <span className="us-gs-tag">
