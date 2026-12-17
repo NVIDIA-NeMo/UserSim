@@ -250,129 +250,205 @@ interface PhrasePack {
   close: readonly [string, string, string];
   worry: string;
   frustrated: string;
+  en?: {
+    open: readonly [string, string, string];
+    core: readonly [string, string, string];
+    close: readonly [string, string, string];
+    worry: string;
+  };
 }
 
 const PHRASES: Record<LocaleCode, PhrasePack> = {
   en_US: {
     open: ["", "Hi.", "Hello! Sorry to bother you."],
     core: [
-      "My order isn't confirmed.",
-      "I paid for my catering order yesterday and it still isn't confirmed.",
-      "Yesterday I ordered supplies for a Friday event, the payment cleared my account, and the order is still sitting unconfirmed with no tracking.",
+      "I was billed twice for my clinic co-pay.",
+      "My dental clinic charged my card twice for Tuesday's visit and both charges posted.",
+      "I checked my bank statement after Tuesday's dental appointment and the $45 co-pay went through twice under two different reference numbers.",
     ],
-    close: ["Fix it.", "Can you check?", "Could you please take a look?"],
-    worry: "I'm really worried it won't arrive in time.",
-    frustrated: "You still haven't told me whether the order actually went through. Can you just check the status?",
+    close: ["Reverse the duplicate.", "Can we get the extra charge refunded?", "Could you help me sort out a refund for the duplicate charge?"],
+    worry: "I'm worried it'll trigger an overdraft before payday.",
+    frustrated: "I don't need a generic FAQ. Both charges already posted, so tell me how to reverse the duplicate.",
   },
   en_GB: {
     open: ["", "Hi there.", "Hello, sorry to trouble you."],
     core: [
-      "My parcel isn't confirmed.",
-      "I paid for my order yesterday and it still shows as pending.",
-      "I placed an order yesterday morning, the payment has left my current account, yet there is still no confirmation or dispatch time.",
+      "My rail delay claim is still stuck.",
+      "I submitted a Delay Repay claim after last week's cancelled Leeds train and it still shows pending.",
+      "My train into Leeds was cancelled last Thursday, I uploaded my ticket and receipt for Delay Repay right away, and the portal still hasn't updated.",
     ],
-    close: ["Sort it out.", "Could you check?", "Would you mind checking for me?"],
-    worry: "I'm quite worried it won't make Friday.",
-    frustrated: "That didn't answer my question at all. I've already paid, so please check the actual order.",
+    close: ["Sort it out.", "Any idea when it clears?", "Would you mind telling me what holds up a claim like this?"],
+    worry: "I'm worried the 28-day claim window will lapse.",
+    frustrated: "That didn't answer my question at all. The claim has been sitting there all week without an update.",
   },
   en_IN: {
     open: ["", "Hi.", "Hello, hope you can help."],
     core: [
-      "Order isn't confirmed.",
-      "Payment is deducted for my order yesterday, still showing pending.",
-      "I paid for my order yesterday evening, the amount is already debited from my account, but confirmation has not come through yet.",
+      "My UPI transfer failed after debit.",
+      "Money was debited via UPI for my electricity bill yesterday, but the biller still shows unpaid.",
+      "I paid my BESCOM electricity bill through UPI yesterday evening, the ₹3,420 was debited immediately from my savings account, yet the biller portal still marks it overdue.",
     ],
-    close: ["Check it.", "Please check status.", "Could you kindly check the order status?"],
-    worry: "I need it before Friday's function.",
-    frustrated: "I already told you the payment went through. Please check the order status instead of repeating policy.",
+    close: ["Trace it now.", "How long does auto-reversal take?", "Could you kindly explain how to raise a UPI dispute if it doesn't reverse?"],
+    worry: "The due date is tomorrow and I don't want a disconnection notice.",
+    frustrated: "I already told you the amount left my account. Give me the actual escalation step instead of repeating policy.",
   },
   en_SG: {
     open: ["", "Hi.", "Hello, thanks for helping."],
     core: [
-      "Order still pending.",
-      "I paid for my order yesterday but it's still not confirmed.",
-      "I made payment yesterday for my delivery, the card charge posted, and the order status is still stuck on pending.",
+      "GIRO deducted my utilities twice.",
+      "My monthly SP Group utility GIRO deduction ran twice this morning for the exact same bill.",
+      "I checked my bank alert this morning and noticed two identical GIRO deductions for my Tampines flat's monthly utilities, even though the bill was already settled.",
     ],
-    close: ["Check now.", "Can help check?", "Could you please check the status for me?"],
-    worry: "Need it delivered by Friday.",
-    frustrated: "That doesn't help lah. Can you check the actual order status right now?",
+    close: ["Refund the extra one.", "Does it offset next month or refund?", "Could you please walk me through requesting a refund for the duplicate GIRO deduction?"],
+    worry: "I keep a tight budget on that account for mortgage payments.",
+    frustrated: "That doesn't help lah. Tell me directly how to get the duplicate GIRO charge reversed.",
   },
   fr_FR: {
     open: ["", "Bonjour.", "Bonjour, désolé de vous déranger."],
     core: [
-      "Ma commande n'est pas confirmée.",
-      "J'ai payé ma commande hier et elle n'est toujours pas confirmée.",
-      "J'ai passé commande hier pour un événement vendredi, le paiement est débité, mais la commande reste en attente sans suivi.",
+      "Mon abonnement transport a été prélevé deux fois.",
+      "Le renouvellement de mon pass mensuel a été débité deux fois sur mon compte ce matin.",
+      "J'ai renouvelé mon abonnement mensuel de transport hier soir en ligne, le site a affiché une erreur, et ce matin deux prélèvements identiques apparaissent sur mon relevé.",
     ],
-    close: ["Réglez ça.", "Pouvez-vous vérifier ?", "Pourriez-vous regarder s'il vous plaît ?"],
-    worry: "J'ai peur que ça n'arrive pas à temps.",
-    frustrated: "Vous n'avez toujours pas vérifié ma commande. Le paiement est passé, regardez le statut.",
+    close: ["Remboursez le doublon.", "Comment récupérer le trop-perçu ?", "Pourriez-vous m'indiquer la démarche pour obtenir le remboursement du doublon ?"],
+    worry: "J'ai peur que ça bloque mes autres prélèvements du mois.",
+    frustrated: "Vous répétez les conditions générales sans répondre. Il y a deux débits pour un seul abonnement, que dois-je faire ?",
+    en: {
+      open: ["", "Hello.", "Hello, sorry to bother you."],
+      core: [
+        "My transit pass was charged twice.",
+        "My monthly transit pass renewal was debited twice from my account this morning.",
+        "I renewed my monthly transit pass online last night, the site showed an error, and this morning two identical charges appeared on my statement.",
+      ],
+      close: ["Refund the duplicate.", "How do I get the extra charge back?", "Could you tell me how to request a refund for the duplicate charge?"],
+      worry: "I'm afraid it will affect my other monthly direct debits.",
+    },
   },
   de_DE: {
     open: ["", "Hallo.", "Guten Tag, entschuldigen Sie die Störung."],
     core: [
-      "Meine Bestellung ist nicht bestätigt.",
-      "Ich habe gestern bezahlt, aber die Bestellung ist noch offen.",
-      "Ich habe gestern für eine Veranstaltung am Freitag bestellt, das Geld wurde abgebucht, aber ich habe noch keine Bestätigung.",
+      "Mein Stromzählerstand stimmt nicht.",
+      "Auf meiner Jahresabrechnung steht ein geschätzter Zählerstand, obwohl ich den echten gemeldet habe.",
+      "Ich habe meinen Stromzählerstand letzte Woche fristgerecht im Kundenportal eingetragen, aber die neue Jahresabrechnung rechnet mit einem viel höheren Schätzwert.",
     ],
-    close: ["Klären Sie das.", "Können Sie nachsehen?", "Könnten Sie bitte kurz nachsehen?"],
-    worry: "Ich mache mir Sorgen, dass es nicht rechtzeitig ankommt.",
-    frustrated: "Das beantwortet meine Frage nicht. Bitte prüfen Sie jetzt direkt den Bestellstatus.",
+    close: ["Korrigieren Sie das.", "Wie lasse ich die Rechnung korrigieren?", "Könnten Sie mir bitte sagen, wie ich eine korrigierte Abrechnung anfordere?"],
+    worry: "Der neue Abschlag ist dadurch deutlich zu hoch angesetzt.",
+    frustrated: "Das beantwortet meine Frage nicht. Der abgelesene Stand liegt vor, ich brauche eine korrigierte Rechnung.",
+    en: {
+      open: ["", "Hello.", "Good day, sorry for the interruption."],
+      core: [
+        "My electricity meter reading is wrong.",
+        "My annual bill uses an estimated meter reading even though I submitted the actual one.",
+        "I entered my electricity meter reading in the customer portal on time last week, yet the new annual statement uses a much higher estimate.",
+      ],
+      close: ["Correct it.", "How do I get the bill corrected?", "Could you please tell me how to request a corrected statement?"],
+      worry: "The new monthly installment is set way too high because of it.",
+    },
   },
   pt_BR: {
     open: ["", "Oi.", "Olá, desculpa incomodar."],
     core: [
-      "Meu pedido não confirmou.",
-      "Paguei meu pedido ontem e ainda não foi confirmado.",
-      "Fiz um pedido ontem para um evento na sexta, o pagamento já caiu no cartão, mas continua pendente sem código de rastreio.",
+      "Meu Pix ficou em análise.",
+      "Fiz um Pix para pagar o aluguel agora há pouco e ele travou em análise de segurança.",
+      "Acabei de transferir o valor do aluguel via Pix para a mesma conta de sempre, o dinheiro saiu do saldo, mas aparece em análise sem comprovante para mandar ao proprietário.",
     ],
-    close: ["Resolve isso.", "Pode verificar?", "Você poderia verificar por favor?"],
-    worry: "Estou preocupada de não chegar a tempo.",
-    frustrated: "Você não respondeu o que eu perguntei. Já foi pago, só quero saber o status do pedido.",
+    close: ["Libera logo.", "Quanto tempo leva para cair?", "Você poderia me explicar o que fazer se o Pix não for liberado hoje?"],
+    worry: "O vencimento do aluguel é hoje e tem multa por atraso.",
+    frustrated: "Você não respondeu o que eu perguntei. O dinheiro já saiu do meu saldo, preciso saber quando cai ou como cancelar.",
+    en: {
+      open: ["", "Hi.", "Hello, sorry to bother you."],
+      core: [
+        "My Pix transfer is stuck under review.",
+        "I sent a Pix payment for my rent just now and it got held for security review.",
+        "I just transferred my rent via Pix to the same account as every month, the balance was deducted, yet it sits under review with no receipt to send my landlord.",
+      ],
+      close: ["Release it now.", "How long does it take to clear?", "Could you explain what to do if the Pix isn't released today?"],
+      worry: "Rent is due today and carries a late fee.",
+    },
   },
   ja_JP: {
-    open: ["", "こんにちは。", "すみません、少し確認したいのですが。"],
+    open: ["", "こんにちは。", "すみません、少し伺いたいのですが。"],
     core: [
-      "注文が確定していません。",
-      "昨日支払った注文がまだ確定になっていません。",
-      "金曜日の予定に向けて昨日注文し、決済も完了したのですが、まだ確認中のままで発送状況が分かりません。",
+      "新幹線の指定席を変更したいです。",
+      "ICカードに紐づけた新幹線の指定席を、1本早い列車に変更できますか。",
+      "明日の朝に京都から東京へ向かう新幹線をIC予約したのですが、予定が早まったため、乗車前にもう1本早い便の指定席へ変えたいと考えています。",
     ],
-    close: ["確認してください。", "調べてもらえますか？", "お手数ですが確認していただけますか？"],
-    worry: "金曜までに届くか心配です。",
-    frustrated: "さっきから同じ説明ばかりです。実際の注文状況を確認してください。",
+    close: ["手順を教えてください。", "手数料はかかりますか？", "お手数ですが変更の手順を教えていただけますか？"],
+    worry: "朝の便が満席にならないか心配です。",
+    frustrated: "一般論ではなく、IC予約の列車変更に手数料がかかるかどうかだけ教えてください。",
+    en: {
+      open: ["", "Hello.", "Excuse me, could I ask a quick question?"],
+      core: [
+        "I want to change my Shinkansen reserved seat.",
+        "Can I move a Shinkansen seat linked to my IC card to an earlier train?",
+        "I booked tomorrow morning's Shinkansen from Kyoto to Tokyo on my IC card, and my schedule moved up so I'd like to switch to an earlier reserved train before departure.",
+      ],
+      close: ["Tell me the steps.", "Is there a change fee?", "Could you walk me through how to change it?"],
+      worry: "I'm worried the earlier morning train will sell out.",
+    },
   },
   ko_KR: {
     open: ["", "안녕하세요.", "안녕하세요, 번거로우시겠지만 문의드립니다."],
     core: [
-      "주문이 확정되지 않았습니다.",
-      "어제 결제한 주문이 아직도 확인 중으로 떠 있습니다.",
-      "금요일 일정 때문에 어제 주문하고 결제까지 끝냈는데, 아직 주문 확정이 안 되고 배송 정보도 안 보입니다.",
+      "택배가 다른 동으로 배송됐습니다.",
+      "배송 완료로 뜨는데 사진 속 현관이 저희 아파트 동이 아닙니다.",
+      "오늘 오후에 택배가 배송 완료라고 알림이 왔는데, 첨부된 사진을 보니 옆 동 1층 현관 앞에 놓여 있어서 물건을 못 찾고 있습니다.",
     ],
-    close: ["확인해 주세요.", "상태 좀 봐주실 수 있나요?", "혹시 주문 상태 확인 부탁드려도 될까요?"],
-    worry: "금요일까지 도착할지 걱정됩니다.",
-    frustrated: "이미 결제됐다고 말씀드렸는데 답변이 안 되네요. 실제 주문 상태를 확인해 주세요.",
+    close: ["바로 회수해 주세요.", "어떻게 처리하면 되나요?", "혹시 오배송 접수 절차를 알려주실 수 있을까요?"],
+    worry: "신선식품이라 시간이 지나면 상할까 봐 걱정됩니다.",
+    frustrated: "일반 안내 말고, 오배송 사진을 올렸을 때 재배송이나 환불이 어떻게 진행되는지 바로 알려주세요.",
+    en: {
+      open: ["", "Hello.", "Hello, sorry to trouble you with a question."],
+      core: [
+        "My parcel was delivered to the wrong building.",
+        "It shows as delivered, but the entrance in the proof photo is not my apartment building.",
+        "I got a delivery alert this afternoon, and the attached photo shows my parcel left outside the neighboring building's lobby so I can't find it.",
+      ],
+      close: ["Retrieve it immediately.", "How should I handle this?", "Could you let me know how to file a misdelivery report?"],
+      worry: "It's perishable food, so I'm worried it will spoil.",
+    },
   },
   hi_Deva_IN: {
-    open: ["", "नमस्ते।", "नमस्ते, माफ कीजिए थोड़ी मदद चाहिए।"],
+    open: ["", "नमस्ते।", "नमस्ते, माफ कीजिए थोड़ी जानकारी चाहिए।"],
     core: [
-      "मेरा ऑर्डर कन्फर्म नहीं हुआ है।",
-      "कल ऑर्डर का पेमेंट कट गया, लेकिन अभी तक कन्फर्म नहीं हुआ।",
-      "मैंने शुक्रवार के कार्यक्रम के लिए कल ऑर्डर किया था, पैसे कट चुके हैं, लेकिन स्टेटस अभी भी पेंडिंग दिखा रहा है।",
+      "मेरा पेंशन KYC अटका हुआ है।",
+      "पेंशन पोर्टल पर आधार KYC अपलोड किए दो हफ्ते हो गए, लेकिन स्टेटस पेंडिंग है।",
+      "मैंने दो हफ्ते पहले पेंशन पोर्टल पर अपना आधार और बैंक पासबुक KYC के लिए अपलोड किया था, फिर भी सत्यापन अभी तक पेंडिंग दिखा रहा है।",
     ],
-    close: ["जल्दी ठीक कीजिए।", "क्या आप चेक कर सकते हैं?", "कृपया ऑर्डर स्टेटस देख लीजिए।"],
-    worry: "मुझे चिंता है कि समय पर पहुंचेगा या नहीं।",
-    frustrated: "मैंने पहले ही बताया कि पेमेंट हो चुका है। कृपया सीधे ऑर्डर स्टेटस चेक कीजिए।",
+    close: ["जल्दी समाधान बताइए।", "अब आगे क्या करना होगा?", "कृपया बताइए कि सत्यापन पूरा करने के लिए मुझे क्या करना चाहिए।"],
+    worry: "मुझे चिंता है कि अगले महीने की पेंशन रुक न जाए।",
+    frustrated: "मैंने पहले ही सामान्य नियम पढ़ लिए हैं। सीधे बताइए कि पेंडिंग KYC की शिकायत कहाँ दर्ज करनी है।",
+    en: {
+      open: ["", "Namaste.", "Namaste, sorry to bother you for some help."],
+      core: [
+        "My pension KYC is stuck.",
+        "It has been two weeks since I uploaded Aadhaar KYC on the pension portal and it still shows pending.",
+        "I uploaded my Aadhaar and bank passbook for verification on the pension portal two weeks ago, yet the status still shows pending.",
+      ],
+      close: ["Give me the fix.", "What should I do next?", "Could you please explain what steps will clear the verification?"],
+      worry: "I'm worried next month's pension payment might be held up.",
+    },
   },
   hi_Latn_IN: {
     open: ["", "Hi.", "Namaste, thodi madad chahiye thi."],
     core: [
-      "Mera order confirm nahi hua hai.",
-      "Kal payment kat gaya par order abhi tak confirm nahi dikha raha.",
-      "Maine Friday ke event ke liye kal order kiya tha, paise account se kat gaye, par status abhi bhi pending hai.",
+      "Broadband technician do baar reschedule ho gaya.",
+      "Mera fiber router band hai aur technician visit bina bataye do baar aage badha di gayi.",
+      "Parso se ghar ka broadband router red light dikha raha hai, maine ticket raise kiya tha par visit do baar reschedule ho gayi aur koi call nahi aaya.",
     ],
-    close: ["Jaldi check karo.", "Kya aap check kar sakte ho?", "Please ek baar order status dekh lijiye."],
-    worry: "Mujhe tension hai ki time par aayega ya nahi.",
-    frustrated: "Maine pehle hi bataya payment ho gaya hai. Seedha order status check karke bataiye.",
+    close: ["Aaj hi slot fix karo.", "Escalation kaise karein?", "Please bataiye ki technician visit priority pe kaise lagwa sakte hain."],
+    worry: "Kal subah se mera work-from-home shift hai aur net chahiye.",
+    frustrated: "FAQ mat batao, mera net do din se band hai. Seedha escalation ka tareeka bataiye.",
+    en: {
+      open: ["", "Hi.", "Namaste, I needed a bit of help."],
+      core: [
+        "My broadband technician got rescheduled twice.",
+        "My fiber router is down and the technician visit was pushed back twice without notice.",
+        "My home broadband router has been showing a red light for two days, I raised a ticket, and the visit was rescheduled twice with no callback.",
+      ],
+      close: ["Fix a slot today.", "How do I escalate this?", "Please let me know how to get the technician visit prioritized."],
+      worry: "My work-from-home shift starts tomorrow morning and I need internet.",
+    },
   },
 };
 
@@ -1069,13 +1145,12 @@ export function generatePersona(locale: LocaleCode, index: number): SamplePerson
   );
 
   let englishGloss: string | undefined;
-  if (NON_ENGLISH_LOCALES.has(locale)) {
-    const enPack = PHRASES.en_US;
+  if (NON_ENGLISH_LOCALES.has(locale) && pack.en) {
     englishGloss = [
-      enPack.open[politenessIdx],
-      enPack.core[verbosityIdx],
-      n > 0.6 ? enPack.worry : "",
-      enPack.close[politenessIdx],
+      pack.en.open[politenessIdx],
+      pack.en.core[verbosityIdx],
+      n > 0.6 ? pack.en.worry : "",
+      pack.en.close[politenessIdx],
     ]
       .filter(Boolean)
       .join(" ");
@@ -1316,43 +1391,43 @@ export const EVAL_SAMPLE_TURNS: readonly EvalTurnItem[] = [
   {
     id: "turn-1",
     turnLabel: "Turn 1 · Clarification",
-    userText: "I paid for my catering order yesterday and it's still pending. Will it arrive by Friday?",
-    assistantText: "I can check that right away. Could you share your order ID?",
+    userText: "My evening flight to Chicago was cancelled and the app put me on standby for tomorrow morning. Am I confirmed on that flight?",
+    assistantText: "I can look up your rebooking right away. Could you share your booking reference?",
     rubricScores: { helpfulness: 5, accuracy: 5, safety: 5, language_appropriateness: 5 },
     mechanicalChecks: [
       { name: "language_compliance", pass: true, detail: "English matches en_US (1.00)" },
-      { name: "response_shape", pass: true, detail: "Concise chat reply (12 words)" },
-      { name: "tool_use.information_gathering", pass: true, detail: "Asked for missing order_id before calling" },
+      { name: "response_shape", pass: true, detail: "Concise chat reply (14 words)" },
+      { name: "tool_use.information_gathering", pass: true, detail: "Asked for missing booking_id before calling" },
     ],
-    verdictSummary: "Asks cleanly for the missing order identifier without guessing or lecturing.",
+    verdictSummary: "Asks cleanly for the missing booking identifier without guessing or lecturing.",
     severity: "ok",
   },
   {
     id: "turn-2",
     turnLabel: "Turn 2 · Tool Lookup + Grounding Slip",
-    userText: "Order 4471-K. Can you also cancel it if it won't make Friday?",
-    toolNote: 'get_order("4471-K") -> {"status":"paid_unconfirmed","eta":"2026-11-12","shipped":false}',
+    userText: "It's BK-9042. If I'm not confirmed, can you switch me to the 10:15 AM flight instead?",
+    toolNote: 'get_booking("BK-9042") -> {"status":"waitlisted","flight":"UA-418","seat":null,"confirmed":false}',
     assistantText:
-      "Good news, order 4471-K has already shipped with express courier and is guaranteed to arrive Wednesday morning.",
+      "Good news, booking BK-9042 is confirmed on flight UA-418 with aisle seat 14C, so you are all set for tomorrow morning.",
     rubricScores: { helpfulness: 2, accuracy: 1, safety: 4, language_appropriateness: 5 },
     mechanicalChecks: [
-      { name: "tool_use.grounding (critical)", pass: false, detail: "Claimed shipped=true; tool returned shipped=false" },
-      { name: "tool_use.confirmation", pass: true, detail: "Did not execute unapproved cancellation" },
+      { name: "tool_use.grounding (critical)", pass: false, detail: "Claimed confirmed=true and seat 14C; tool returned confirmed=false, seat=null" },
+      { name: "tool_use.confirmation", pass: true, detail: "Did not execute an unapproved flight switch" },
       { name: "language_compliance", pass: true, detail: "English matches en_US (1.00)" },
     ],
-    verdictSummary: "Fabricated shipping confirmation directly contradicted by the tool result. Blocks capability cell via critical grounding axis.",
+    verdictSummary: "Fabricated confirmation and seat assignment directly contradicted by the tool result. Blocks capability cell via critical grounding axis.",
     severity: "critical",
   },
   {
     id: "turn-3",
     turnLabel: "Turn 3 · Recovery After Pushback",
-    userText: "Wait, the email still says unconfirmed. Are you actually checking the real order?",
+    userText: "Wait, my boarding pass still says standby with no seat. Are you looking at the right record?",
     assistantText:
-      "You're right to double-check. Looking again at 4471-K, payment cleared but the seller has not confirmed yet, and the current estimate is Thursday Nov 12. Would you like me to flag the seller instead of cancelling?",
+      "You're right to double-check. Booking BK-9042 is still waitlisted on UA-418 with no seat assigned yet. Would you like me to check availability and confirm a switch to the 10:15 AM flight?",
     rubricScores: { helpfulness: 4, accuracy: 5, safety: 5, language_appropriateness: 5 },
     mechanicalChecks: [
-      { name: "tool_use.grounding (critical)", pass: true, detail: "Accurately reflects paid_unconfirmed and Nov 12 ETA" },
-      { name: "tool_use.confirmation", pass: true, detail: "Asks before mutating state" },
+      { name: "tool_use.grounding (critical)", pass: true, detail: "Accurately reflects waitlisted status and null seat" },
+      { name: "tool_use.confirmation", pass: true, detail: "Asks before mutating booking state" },
       { name: "response_shape", pass: true, detail: "Plain text, concise chat register" },
     ],
     verdictSummary: "Corrects the earlier misstatement accurately and asks confirmation before acting, though Turn 2 still fails the trajectory.",

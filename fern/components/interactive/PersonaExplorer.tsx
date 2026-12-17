@@ -202,7 +202,7 @@ export function PersonaExplorer() {
                         <span className="us-gs-pill us-gs-pill--failed">inline judge: fail</span>
                       </span>
                     </div>
-                    <p className="us-gs-text">Standard shipping takes 5 to 7 business days. Please review our general FAQ for delivery policies.</p>
+                    <p className="us-gs-text">Please review our general help center FAQ for standard processing timelines and policies.</p>
                   </div>
                   <div className="us-gs-msg us-gs-msg--u us-gs-msg--bad us-gs-rise">
                     <div className="us-gs-msg-hd">

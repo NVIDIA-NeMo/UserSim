@@ -623,7 +623,7 @@ export function WelcomePreview() {
         <div className="us-hero-sim__legend">
           <span className="us-hero-sim__legend-row">
             <span className="us-hero-sim__line" />
-            11 shipped locales (9 countries) + 22 India variants
+            33 locales across 9 countries (11 shipped + 22 India variants)
           </span>
         </div>
       </div>

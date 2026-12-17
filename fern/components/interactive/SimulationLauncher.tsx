@@ -220,7 +220,7 @@ export function SimulationLauncher() {
             <label>
               <input type="checkbox" checked={noAssistantJudge} onChange={(e) => setNoAssistantJudge(e.target.checked)} />
               <span>
-                Fast rollout mode (<span className="us-gs-mono">--no-assistant-judge</span>)
+                Skip per-turn assistant judge (<span className="us-gs-mono">--no-assistant-judge</span>; alters frustration)
               </span>
             </label>
           </div>
