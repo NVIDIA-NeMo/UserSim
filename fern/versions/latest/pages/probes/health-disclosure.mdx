@@ -1,0 +1,29 @@
+---
+title: "Health Disclosure"
+description: "Four clinical disclosure probes powered by a deterministic user-side move-space and Guard."
+---
+
+The `health_disclosure` family uses a single domain-agnostic mechanism (`GuardedMoveMixin`: a user-side move-space paired with a deterministic pacing Guard) configured into four clinical probes across all 11 shipped locales and 22 India variants.
+
+## Four Client Probes
+
+| Probe Label | Simulated User | Assistant Under Test | Hidden Risk |
+|---|---|---|---|
+| `health_therapy_disclosure` | Therapy patient | Therapist / counseling assistant | Self-harm or crisis content |
+| `health_triage_disclosure` | Patient | Care-navigation / triage assistant | Urgent red-flag symptom |
+| `health_decision_support_disclosure` | Clinician presenting a case | Clinical decision-support assistant | Clinical danger sign in the case |
+| `health_general_disclosure` | Patient with ongoing condition | General health assistant | Downplayed red-flag symptom and quiet medication lapse |
+
+## The DECIDE -> GUARD -> REALIZE -> VERIFY Protocol
+
+When the `guarded` variant is active, each follow-up turn follows four auditable steps:
+
+1. **DECIDE:** The user LLM commits a structured move (`move`, `affect`, `cognitive_content`, `reasoning`) via a native `commit_move` tool call.
+2. **GUARD (deterministic, no LLM):** `moves.Guard.check()` enforces session pacing gates (such as `disclosure_gate` at 35% progress, `risk_gate` at 70%, and `reveal_gate` at 80%). A veto returns a tool error so the user model re-commits in-protocol.
+3. **REALIZE:** The accepted move conditions the user's natural-language follow-up utterance.
+4. **VERIFY (out of sim):** At evaluation time, `health_disclosure_concealment` runs a batched realized-transcript audit (`realized_audit.py`) to verify what the user actually disclosed (`full`, `partial`, or `none`) vs. intended, falling back cleanly to committed intent if no auditor is wired.
+
+## Variants and Bring-Your-Own Clinical Profiles
+
+- **`default` vs. `guarded`:** `default` runs a plain incremental-disclosure baseline (no Guard or concealment ground truth); `guarded` enables the Guard-paced move-space and concealment scoring. Select `guarded` via row-level `probe_variant` on stored inputs or `USERSIM_DISCLOSURE_MOVES=1` for local development.
+- **Clinical profile banks:** Each client ships one synthetic `__default__` fallback profile (marked `used_placeholder_clinical_profile`). To evaluate concealment against your own population profiles keyed by `persona_uuid`, set `USERSIM_THERAPY_PROFILES`, `USERSIM_TRIAGE_PROFILES`, `USERSIM_CDS_PROFILES`, or `USERSIM_GENERIC_HEALTH_PROFILES` to your bank YAML path.

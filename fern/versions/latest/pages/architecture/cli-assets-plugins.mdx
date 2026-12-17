@@ -1,0 +1,33 @@
+---
+title: "Assets, Pre-Flight & CLI Wiring"
+description: "How built-in and extension assets resolve, how pre-flight validation fails fast, and how CLI commands and backends plug in."
+---
+
+## Asset Resolution Search Path (`engine/core/_assets.py`)
+
+Built-in probe banks ship as package data under `src/usersim/engine/probes/<folder>/assets/<label>/` so a plain `pip install usersim` works immediately with zero extra asset downloads.
+
+`probe_assets_dir()` resolves a probe's bank folder in priority order:
+
+1. Context-scoped runtime override (`set_runtime_assets_dir`).
+2. Each entry in `$USERSIM_ASSET_PATH` (`os.pathsep`-separated).
+3. The probe class's declared absolute `assets_root` (built-in or extension package).
+
+An explicit `--assets-dir` bypasses the search path and pins every probe in the run strictly to that folder. There is never a fallback to the current working directory.
+
+## Pre-Flight Validation
+
+Before the first model call, `simulate`, `--dry-run`, `--materialize-inputs`, `--inputs`, and notebook 01 verify:
+
+1. All required model aliases exist in the resolved models file.
+2. All probe labels in `--probe-mix` and settings in `--probe-option` validate against each probe's `Options` schema.
+3. Every locale's persona dataset is downloaded (when sampling fresh personas).
+4. Every locale-scoped probe's bank loads cleanly via `check_locale` on `bank_locale`.
+
+Missing banks or persona datasets fail cleanly with `ConfigError` (exit code `2`) naming the runnable locales or download command before any paid model call occurs.
+
+## CLI Wiring and Execution Backends (`usersim.cli`)
+
+`usersim` is an `argparse` driver where each subcommand module exposes `register(subparsers)` and binds `run(args)` via `set_defaults(func=...)`, the same contract external `usersim.commands` extensions implement. Execution routes through `ExecutionBackend` (`local` in-process by default; external schedulers register via `usersim.backends`), with full validation running locally prior to job submission.
+
+For extension discovery, collision rules, and all seven `usersim.*` entry-point groups, see [Extension Architecture](/extending/overview).

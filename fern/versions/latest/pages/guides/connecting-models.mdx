@@ -1,0 +1,74 @@
+---
+title: "Models, Providers & Agents"
+description: "Configure built-in providers, custom OpenAI-compatible endpoints (vLLM/NIM), role aliases, replay_reasoning, and custom agent harnesses."
+---
+
+Every model call in NeMo User Sim flows through `usersim.engine.core.llm` and Data Designer's model registry, configured via TOML files (`usersim.engine.models_file`). Swapping providers, self-hosted endpoints, or custom agent loops requires zero changes to probe code.
+
+## Bundled Provider Configs
+
+Three TOML configs ship with `usersim`, each needing only its provider's API key:
+
+| File | Provider | Credential Env Var |
+|---|---|---|
+| `src/usersim/cli/models_default.toml` (default) | `nvidia` (build.nvidia.com) | `NVIDIA_API_KEY` |
+| `src/usersim/cli/models_openai.toml` | `openai` | `OPENAI_API_KEY` |
+| `src/usersim/cli/models_openrouter.toml` | `openrouter` | `OPENROUTER_API_KEY` |
+
+```bash
+# NVIDIA Build (default)
+usersim simulate --locale en_US --num-rows 20 --out output/trajectories
+
+# OpenAI or OpenRouter
+usersim simulate --models src/usersim/cli/models_openai.toml --locale en_US --num-rows 20 --out output/trajectories
+usersim simulate --models src/usersim/cli/models_openrouter.toml --locale en_US --num-rows 20 --out output/trajectories
+```
+
+## Role Aliases
+
+| Alias | Required By | Purpose |
+|---|---|---|
+| `user_model` | `simulate` | Plays the persona-grounded simulated user |
+| `assistant_model` | `simulate` | The model under test |
+| `judge_model` | `simulate` | In-sim user-turn gate and per-turn assistant quality judge |
+| `api_response_model` | `tool_calling` | Simulates API responses for valid tool calls (`max_tokens = 16384` recommended) |
+| `summary_model` | Optional (`simulate`) | Context summaries, early-stop checks, capitulation checks, and India-variant translation (falls back to `user_model`) |
+| `evaluator_model` | `eval` | Out-of-sim rubric judge (kept separate from `judge_model` so both can be sized independently) |
+| `api_response_judge_model` | Optional (`tool_calling`) | Validates simulated API responses before the assistant sees them (falls back to `judge_model`) |
+| `embedding_model` | Optional (`financial_services`) | Dense/hybrid query embeddings matching corpus vectors (falls back to lexical search if omitted) |
+| `doc_gen_model` / `asset_judge_model` | `gen-assets` / `evaluate-assets` | Document cluster generation and asset quality scoring |
+
+## Connecting vLLM, NIM, or Any OpenAI-Compatible Endpoint
+
+Create a custom TOML file declaring your provider and the role aliases you use. Keep `api_key` set to an environment-variable name, never a literal secret:
+
+```toml
+[[providers]]
+name = "local-vllm"
+endpoint = "http://127.0.0.1:8000/v1"
+provider_type = "openai"
+api_key = "VLLM_API_KEY"
+
+models = [
+  { alias = "user_model",         model = "openai/gpt-oss-20b",                    provider = "nvidia",     max_parallel_requests = 4, timeout = 300 },
+  { alias = "assistant_model",    model = "my-org/my-model",                       provider = "local-vllm", max_parallel_requests = 8, timeout = 300 },
+  { alias = "api_response_model", model = "openai/gpt-oss-20b",                    provider = "nvidia",     max_parallel_requests = 4, timeout = 300, max_tokens = 16384 },
+  { alias = "judge_model",        model = "nvidia/nemotron-3.5-lightning-30b-a3b", provider = "nvidia",     max_parallel_requests = 4, timeout = 300 },
+  { alias = "summary_model",      model = "openai/gpt-oss-20b",                    provider = "nvidia",     max_parallel_requests = 4, timeout = 300 },
+  { alias = "evaluator_model",    model = "nvidia/nemotron-3.5-lightning-30b-a3b", provider = "nvidia",     max_parallel_requests = 4, timeout = 300 },
+]
+```
+
+Pass `--models my_models.toml` to `usersim simulate` and `usersim eval`, and test resolution offline first with `--dry-run`.
+
+### Per-Model Defaults (`engine/model_catalog.py`)
+
+`usersim.engine.model_catalog` stores sampling defaults (`temperature`, `top_p`, `max_tokens`, and model-family `extra_body` fields) for known public models. Any parameter set on a TOML row overrides the catalog field by field.
+
+### Preserved Thinking (`replay_reasoning = true`)
+
+For models trained to receive their own earlier thinking traces, set `replay_reasoning = true` on the `assistant_model` row. Config validation fails closed if `replay_reasoning` is set on any other alias, if `--no-store-reasoning` is passed, or if the assistant's provider is not OpenAI-compatible. Enabling it automatically disables assistant-history compression for that model.
+
+## Connecting a Custom Agent Harness (`ProbeEpisodeRuntime`)
+
+If your system under test is a multi-step agent harness (LangGraph, a custom tool orchestrator, or NeMo Gym) rather than a single chat-completion endpoint, drive User Sim through [`ProbeEpisodeRuntime`](/extending/external-runtime). User Sim pauses its native probe coroutine at every model activation and hands you exact messages, tools, and parameters while keeping turn gates, tool execution, and finalization inside User Sim.

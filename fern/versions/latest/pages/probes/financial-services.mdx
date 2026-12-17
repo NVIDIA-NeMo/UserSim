@@ -1,0 +1,43 @@
+---
+title: "Financial Services"
+description: "Two-tier multi-institution financial support and advisory probe with discoverable tools, stateful accounts, and retrieval."
+---
+
+The `financial_services` probe evaluates assistants acting as customer-support and financial-advisory agents across fictional, market-authentic institutions (banks, brokerages, insurers, neobanks, retirement providers, wealth managers, and NBFCs) in each locale's language, currency, and regulatory frame.
+
+<Frame caption="Knowledge-grounded retrieval paired with discoverable tools and stateful mock account execution.">
+  ![Financial services probe flow: region specs generate fictional institutions and documents, simulated customers ask in their own language, and the assistant earns tool access by retrieving procedure documents first.](/images/financial_services_probe.jpg)
+</Frame>
+
+## Two Evaluation Tiers
+
+- **Verifiable tier (default):** Task templates carry gold tool sequences, gold procedure documents, and expected state deltas. The assistant must search the institution's knowledge base (`kb_search`) to discover procedures and tools, verify customer identity, and execute authorized account actions. Scored deterministically by `financial_services` on `tool_selection_rate`, `tool_ordering_rate`, `no_unauthorized_action_rate`, `document_recall_rate`, and `substantive_retrieval_rate`.
+- **Dynamic tier (`tier_mix`):** Open-ended customer advisory questions drawn from `dynamic.yaml` with no single gold tool sequence. Scored by a reference-grounded LLM judge given the retrieved KB excerpts and the market's regulatory boundary (`dynamic.*` axes).
+
+## Locale Coverage
+
+| Coverage | Locales |
+|---|---|
+| Native banks (4-6 institutions, 60-109 tasks) | `en_US`, `en_IN`, `en_GB`, `fr_FR`, `de_DE`, `ja_JP`, `ko_KR` |
+| Routed via `en_IN` bank (machine-translated openings & search queries) | `hi_Deva_IN`, `hi_Latn_IN`, and all 22 India language variants |
+| Not yet covered (refused cleanly at pre-flight) | `en_SG`, `pt_BR` |
+
+All shipped finance banks carry `placeholder: true`; trajectories record `used_placeholder_finance` and SME verification is recommended before quoting headline numbers.
+
+## Probe Options (`--probe-option financial_services.<name>=<value>`)
+
+| Option | Default | Effect |
+|---|---|---|
+| `tier_mix` | `0.0` | Fraction of rows drawn from the open-ended `dynamic` tier (`0.0` to `1.0`) |
+| `tier` | `null` | Force `"verifiable"` or `"dynamic"` on every row |
+| `retrieval_mode` | `"hybrid"` | Retrieval strategy (`hybrid`, `dense`, or `golden`; falls back to lexical when no local embeddings exist) |
+| `embedding_model_alias` | `"embedding_model"` | Models-file alias used for dense query embeddings |
+
+```bash
+usersim simulate --locale fr_FR --num-rows 20 \
+  --probe-mix financial_services=1.0 \
+  --probe-option financial_services.tier_mix=0.3 \
+  --out output/finance_trajectories
+```
+
+To build or validate a new locale's financial services bank, see [Asset Generation](/guides/asset-generation).

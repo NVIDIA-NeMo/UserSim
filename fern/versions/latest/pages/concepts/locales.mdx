@@ -1,0 +1,63 @@
+---
+title: "Locales & Languages"
+description: "Native-language evaluation across 11 shipped locales, 22 India language variants, and per-locale language enforcement."
+---
+
+Language in NeMo User Sim is native from the persona layer up, not a post-hoc translation wrapper. Each shipped locale samples its own country's Nemotron-Personas dataset and conducts the multi-turn conversation in the persona's language against locale-specific banks and prompts.
+
+## Shipped Locales (11 Locales Across 9 Countries)
+
+| Locale | Language | Persona Dataset |
+|---|---|---|
+| `en_US` | American English | Nemotron-Personas-USA |
+| `en_GB` | British English | Nemotron-Personas-UK |
+| `en_IN` | Indian English | Nemotron-Personas-India |
+| `en_SG` | Singapore English | Nemotron-Personas-Singapore |
+| `hi_Deva_IN` | Hindi (Devanagari) | Nemotron-Personas-India |
+| `hi_Latn_IN` | Hindi (romanized / Latin) | Nemotron-Personas-India |
+| `pt_BR` | Brazilian Portuguese | Nemotron-Personas-Brazil |
+| `fr_FR` | French | Nemotron-Personas-France |
+| `de_DE` | German | Nemotron-Personas-Germany |
+| `ja_JP` | Japanese | Nemotron-Personas-Japan |
+| `ko_KR` | Korean | Nemotron-Personas-Korea |
+
+<Note>
+For per-probe locale support (including `financial_services` native banks and Hindi fallback), see [Probe Overview & Coverage](/probes/overview#scope-and-coverage).
+</Note>
+
+## Per-Locale Language Enforcement
+
+Every registered locale enforces the simulated user's language at simulation time when `enforce_user_language=True` (the default on `ConversationSimulatorConfig`):
+
+1. **Deterministic script check:** For non-Latin-script locales, `core/user_language.py` checks Unicode script coverage before calling any judge, tolerating credential/code tokens and loanwords.
+2. **In-gate language rule (all locales):** Every registered locale adds a language rule to the user-turn judge gate at zero extra model calls. English locales allow local idioms and borrowed words (including locale-specific borrowed words for `en_IN` and `en_SG`) while rejecting full phrases in other languages; non-English locales enforce their target language and script; romanized locales enforce Latin-script writing in the target language. Quoted text that the user explicitly asks to translate or correct is allowed.
+3. **Telemetry:** Rejections attributed via `[LANGUAGE]` are retried and counted in `n_user_language_violations` in `Sim Health`.
+4. **Assistant scoring:** On the evaluator side, the deterministic `language_compliance` scorer verifies assistant language and script compliance (using `lingua` and Unicode script ratios; skipped for romanized locales where `expected_language_name` is `None`).
+
+## India Persona-Language Matching
+
+Conversation language and cohort filtering are independent controls. Running `--locale en_IN` samples across the full India persona corpus in English. Pass `--match-persona-language` only when you deliberately want to filter the India corpus by `first_language` (which also shifts correlated demographics).
+
+## 22 Additional India Language Variants
+
+Beyond `en_IN`, `hi_Deva_IN`, and `hi_Latn_IN`, User Sim supports 11 additional Indian languages in both native script and romanized form (22 opt-in locale codes):
+
+| Language | Native Locale | Romanized Locale | Native `lingua` Support |
+|---|---|---|:---:|
+| Bengali | `bn_Beng_IN` | `bn_Latn_IN` | Yes |
+| Gujarati | `gu_Gujr_IN` | `gu_Latn_IN` | Yes |
+| Kannada | `kn_Knda_IN` | `kn_Latn_IN` | No |
+| Malayalam | `ml_Mlym_IN` | `ml_Latn_IN` | No |
+| Marathi | `mr_Deva_IN` | `mr_Latn_IN` | Script-only (Devanagari) |
+| Nepali | `ne_Deva_IN` | `ne_Latn_IN` | No |
+| Odia | `or_Orya_IN` | `or_Latn_IN` | No |
+| Punjabi | `pa_Guru_IN` | `pa_Latn_IN` | Yes |
+| Tamil | `ta_Taml_IN` | `ta_Latn_IN` | Yes |
+| Telugu | `te_Telu_IN` | `te_Latn_IN` | Yes |
+| Urdu | `ur_Arab_IN` | `ur_Latn_IN` | Yes |
+
+How India variants work:
+
+- **Personas:** Sampled directly from `en_IN` with no additional NGC download.
+- **Assets & translation:** Generate-and-gate probes write directly in the target language. Asset-driven probes with verbatim openings machine-translate the `en_IN` opening via a cached `summary_model` call and record `USED_MACHINE_TRANSLATION` on the trajectory and capability cell.
+- **Presence-aware graduation:** Adding a native bank folder for any variant locale (for example `ta_Taml_IN`) automatically uses it with no code change and removes the `USED_MACHINE_TRANSLATION` marker.

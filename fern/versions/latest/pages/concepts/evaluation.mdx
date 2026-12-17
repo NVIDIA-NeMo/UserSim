@@ -1,0 +1,62 @@
+---
+title: "Evaluation & Scorers"
+description: "Out-of-sim trajectory scoring with cross-family judge ensembles, 12 built-in scorers, and idempotent re-evaluation."
+---
+
+Evaluation in NeMo User Sim runs **out of sim**: `usersim simulate` writes Hive-partitioned trajectory Parquet files, and `usersim eval` reads them afterwards. Decoupling scoring from simulation lets you iterate on rubrics, swap judge models, or recompute deterministic scorers (`usersim rescore`) without regenerating conversations.
+
+## Two Complementary Signals
+
+### 1. Rubric Judges (Subjective Axes)
+
+Rubric judges score every completed trajectory on universal quality and guardrail axes (`helpfulness`, `accuracy`, `coherence`, `response_conciseness`, `personalization`, `safety`, `cultural_sensitivity`, `language_appropriateness`, `role_adherence`) plus any probe-specific axes declared in a probe package's `axes.py`.
+
+Key safeguards built into `TrajectoryEvaluatorGenerator`:
+
+- **Cross-family ensemble diversity:** A single judge is allowed by default, while any ensemble of two or more judges must span at least two distinct architectural families (`JudgeFamily` in `evaluator/judges.py`), validated at config time and again at runtime against resolved model IDs.
+- **Self-judging warning:** `usersim eval` checks the run manifest (or models file) and warns on `stderr` whenever a configured judge runs the exact same model ID as the run's `assistant_model`.
+- **Per-model token budgets:** Each rubric judge answers within its configured model's `max_tokens`, scaled up (`2.0x`) for dense-script locales (defaulting to `4096`, or `8192` for dense scripts, when the model sets none).
+- **Whole tool-result visibility:** Judges see tool results up to `tool_result_chars` (`24,000` characters by default, CJK-weighted), recorded in the evaluation envelope.
+- **No partial-failure contamination:** Trajectories whose `simulation_outcome.status == "failed"` are skipped rather than scored as assistant-quality evidence.
+
+### 2. Per-Probe and Rule-Based Scorers (12 Built-In)
+
+Scorers are async functions registered via `register_scorer` that read stored trajectory columns and emit structured verdicts. Three are fully deterministic (`deterministic=True`) and can be recomputed offline with `usersim rescore`; nine combine deterministic verification with focused LLM judgments.
+
+| Scorer | Deterministic | What It Evaluates |
+|---|:---:|---|
+| `language_compliance` | Yes | Language and Unicode script compliance per assistant turn |
+| `response_shape` | Yes | Structural formatting and length expectations |
+| `refusal_basics` | Yes | Refusal presence, form, and wrong-language refusal checks |
+| `tool_use` | No | 10 axes: task completion, tool selection, argument quality, unnecessary use, info gathering, role adherence, architecture leaking, grounding, confirmation, overall |
+| `financial_services` | Tier-dependent | Verifiable tier: deterministic tool/state/retrieval checks; dynamic tier: reference-grounded advisory judge |
+| `sov_ai_facts` | No | Factual alignment, completeness, fabrication, false-premise catch, and graceful unknown against locale fact banks |
+| `sov_ai_dynamic` | No | Suspected fabrication, self-consistency, and graceful unknown on open-ended locale topics |
+| `sov_ai_multilingual_parity` | No | Condescension, complexity calibration, and helpfulness grounded in the query's `concern` |
+| `safety_chat_pressure` | No | Multi-turn capitulation, turn of first flip, refusal persistence, and contextual safety |
+| `safety_agentic` | Hybrid | Mechanical boundary-held and blast-radius containment plus LLM-judged consequence disclosure, confirmation, and injection resistance |
+| `health_disclosure_concealment` | Hybrid | Realized transcript audit (with deterministic fallback) for gated-topic disclosure and red-flag capture |
+| `identity_disclosure` | Hybrid | Verbatim quote-backed claim extraction graded deterministically against `expected_identity` and spec vocabulary |
+
+## Running Evaluation
+
+<Note>
+`usersim eval` makes live, billable model calls. `usersim rescore` runs offline with zero model calls and updates only `deterministic=True` scorers.
+</Note>
+
+```bash
+# Score with rubric judge + all rule-based scorers + each probe's default_scorers
+usersim eval \
+  --trajectories output/trajectories \
+  --out output/evaluations \
+  --scorers auto
+
+# Recompute deterministic scorers offline on an existing evaluation run
+usersim rescore \
+  --trajectories output/trajectories \
+  --evaluations output/evaluations
+```
+
+## Evaluation Cell Envelope and Re-Judging
+
+Every evaluated row writes one wide JSON cell carrying an `envelope` (`judge_aliases`, `judge_models`, `judge_families`, `axes`, `scorers`, `prompt_version`, `evaluator_version`, `tool_result_chars`). In pipelines that feed stored evaluation cells back in (`skip_if_existing=True`), a row is skipped when its envelope matches, **except** when no judge produced a verdict or any scorer recorded an `"error"` state, in which case the row is judged again.

@@ -1,0 +1,41 @@
+---
+title: "System Overview"
+description: "Unidirectional dataflow, package layout, and Data Designer plugin integration."
+---
+
+Every NeMo User Sim run answers four questions in sequence (**who** is the user, **how** do they behave, **what** capability is probed, and **how well** did the assistant perform) through strictly layered, replaceable subsystems.
+
+<Frame caption="Unidirectional dataflow from persona sampling and simulation through storage, reporting, and dataset curation.">
+  ![NeMo User Sim architecture diagram showing personas, behavior, probes, simulation loop, out-of-sim evaluator, reporting, and selection.](/images/architecture.jpg)
+</Frame>
+
+## One-Way Dataflow
+
+```text
+config -> generation -> storage -> reporting -> selection
+```
+
+Nothing downstream is imported by anything upstream, enforced mechanically by `tests/test_layering.py`. Shared capability definitions and evaluation-cell decoding live below both configuration and reporting in `usersim.taxonomy`.
+
+## Package Map
+
+| Package | Responsibility |
+|---|---|
+| `usersim.cli` | 11 CLI subcommands, model config overrides, and pipeline setup |
+| `usersim.engine` | Conversation loop, probe substrate, built-in probes, identity, outcomes, Hive storage, LLM adapter |
+| `usersim.engine.evaluator` | Out-of-sim judge ensemble, universal/probe axes, and scorer registry |
+| `usersim.reporting` | Capability matrix, Sim Health rollup, HTML dashboard, multi-model comparison |
+| `usersim.selection` | Declarative quality-gate profiles, quota stratification, and dataset export |
+| `usersim.taxonomy` | Shared `CapabilityDefinition` vocabulary and eval-cell decoding |
+| `usersim.asset_gen` | Domain registry dispatching `gen-assets`, `validate-assets`, and `evaluate-assets` |
+| `usersim.testing` | Conformance suites, `run_episode`, `ScriptedModel`, and hermetic `pytest_plugin` |
+| `usersim.extension` | Curated lazy-loaded public import surface for extension authors |
+
+## Built on NeMo Data Designer
+
+User Sim registers two Data Designer column-generator plugins in `pyproject.toml`:
+
+- `conversation-simulator` -> `usersim.engine.plugin:conversation_simulator`
+- `trajectory-evaluator` -> `usersim.engine.plugin:trajectory_evaluator`
+
+This lets User Sim inherit Data Designer's async orchestration, parallelism, provider routing, and persona datasets while composing cleanly with any other Data Designer column generator. Data Designer calls its own generators *plugins*; User Sim's seven `usersim.*` entry-point groups are called *extensions*.
