@@ -1,9 +1,9 @@
 ---
-title: "Troubleshooting & Costs"
-description: "Fix common setup issues (NGC CLI, missing personas, provider limits), understand command costs, and configure privacy/telemetry."
+title: "Troubleshooting"
+description: "Fix common setup issues (NGC CLI, missing personas, provider limits), identify live vs. offline commands, and configure privacy/telemetry."
 ---
 
-This page covers the most frequent installation and runtime issues along with which commands incur model costs.
+This page covers the most frequent installation and runtime issues along with which commands run offline vs. make live model calls.
 
 ## Free / Offline vs. Live / Billable Commands
 
@@ -15,12 +15,6 @@ This page covers the most frequent installation and runtime issues along with wh
 | `usersim simulate` | **Live / billable** | Calls `user_model`, `assistant_model`, `judge_model`, plus `summary_model` and `api_response_model` as needed |
 | `usersim eval` | **Live / billable** | Calls `evaluator_model` plus any model-backed scorers selected |
 | `usersim gen-assets`, `usersim evaluate-assets` | **Live / billable** | Calls `doc_gen_model` / `asset_judge_model` |
-
-### Controlling Simulation Cost
-
-- Use `--no-assistant-judge` during large training/rollout runs to skip per-turn in-sim assistant judging.
-- Lower `--max-turns` or test with `--num-rows 5` before scaling up.
-- Reuse stored trajectories with `usersim eval` and `usersim rescore` instead of re-simulating when adjusting rubrics.
 
 ## Common Setup Issues
 

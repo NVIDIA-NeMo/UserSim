@@ -100,7 +100,7 @@ navigation:
       - page: Asset Generation
         slug: asset-generation
         path: ./latest/pages/guides/asset-generation.mdx
-      - page: Troubleshooting & Costs
+      - page: Troubleshooting
         slug: troubleshooting
         path: ./latest/pages/guides/troubleshooting.mdx
   - section: Extending User Sim
