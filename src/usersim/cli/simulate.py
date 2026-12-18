@@ -39,6 +39,7 @@ import logging
 import tempfile
 import time
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -385,7 +386,6 @@ def run(args: argparse.Namespace) -> int:
         default_models_path,
         load_models_config,
         require_aliases,
-        warn_if_missing_api_key,
     )
 
     if not args.assistant_judge and args.max_assistant_attempts > 1:
@@ -538,8 +538,18 @@ def run(args: argparse.Namespace) -> int:
             print(f"\n{persona_report}")
         return 0
 
-    if (msg := warn_if_missing_api_key(models)) is not None:
-        logger.warning(msg)
+    _warn_missing_api_key(
+        models=models,
+        args=args,
+        locale=(args.locale[0] if args.locale else "en_US"),
+        assets_dir=args.assets_dir,
+        max_turns=args.max_turns,
+        max_assistant_attempts=args.max_assistant_attempts,
+        assistant_judge=args.assistant_judge,
+        probes=tuple(probe_mix),
+        probe_options=probe_options,
+        store_reasoning=not args.no_store_reasoning,
+    )
 
     call_kwargs = dict(
         models=models,
@@ -798,6 +808,49 @@ def _materialize_inputs(args, models, probe_mix: dict[str, float], probe_options
     return 0
 
 
+def _warn_missing_api_key(
+    *,
+    models: Any,
+    args: argparse.Namespace,
+    locale: str,
+    assets_dir: Path | None,
+    max_turns: int,
+    max_assistant_attempts: int,
+    assistant_judge: bool,
+    probes: Sequence[str],
+    probe_options: Mapping[str, Mapping[str, Any]] | None,
+    store_reasoning: bool,
+) -> None:
+    """Warn when any hosted model alias used by this command lacks its API key."""
+    from usersim.engine.models_file import warn_if_missing_api_key
+
+    if getattr(args, "backend", "local") == "slurm":
+        from usersim.cli._pipeline import simulator_config as _build_sim_cfg
+        from usersim.cli._slurm import local_deployment_aliases
+        from usersim.engine.config import simulator_model_aliases
+
+        sim_cfg = _build_sim_cfg(
+            locale=locale,
+            models=models,
+            assets_dir=assets_dir,
+            max_turns=max_turns,
+            max_assistant_attempts=max_assistant_attempts,
+            assistant_judge=assistant_judge,
+            probes=probes,
+            probe_options=probe_options,
+            store_reasoning=store_reasoning,
+        )
+        msg = warn_if_missing_api_key(
+            models,
+            include_aliases=simulator_model_aliases(sim_cfg, models.aliases()),
+            exclude_aliases=local_deployment_aliases(getattr(args, "slurm_config", None)),
+        )
+    else:
+        msg = warn_if_missing_api_key(models)
+    if msg is not None:
+        logger.warning(msg)
+
+
 def _run_inputs(args: argparse.Namespace, models, models_path: Path) -> int:
     """``usersim simulate --inputs``: run stored rows exactly as stored."""
     from usersim.cli._inputs import (
@@ -806,7 +859,6 @@ def _run_inputs(args: argparse.Namespace, models, models_path: Path) -> int:
         prepare_episode_inputs,
         simulate_inputs_to_dataset,
     )
-    from usersim.engine.models_file import warn_if_missing_api_key
 
     defaults = args._stored_row_flag_defaults
     given = [flag for dest, flag in _STORED_ROW_FLAGS.items() if getattr(args, dest) != defaults[dest]]
@@ -858,8 +910,18 @@ def _run_inputs(args: argparse.Namespace, models, models_path: Path) -> int:
     if args.dry_run and backend_name != "slurm":
         return 0
 
-    if (msg := warn_if_missing_api_key(models)) is not None:
-        logger.warning(msg)
+    _warn_missing_api_key(
+        models=models,
+        args=args,
+        locale=config.get("locale", "en_US"),
+        assets_dir=inputs.assets_dir,
+        max_turns=config["max_turns"],
+        max_assistant_attempts=config["max_assistant_attempts"],
+        assistant_judge=config["assistant_judge"],
+        probes=sorted({str(row["probe_type"]) for row in inputs.rows}),
+        probe_options=dict(config.get("probe_options") or {}),
+        store_reasoning=config["store_reasoning"],
+    )
 
     if backend_name == "slurm":
         from contextlib import ExitStack

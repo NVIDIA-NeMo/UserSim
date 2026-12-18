@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1527,3 +1528,109 @@ class TestSlurmCliWiring:
         assert sample_calls == [("en_IN", 3)]
         loaded = [json.loads(line) for line in out_file.read_text(encoding="utf-8").splitlines()]
         assert [row["locale"] for row in loaded] == ["en_IN", "ta_Taml_IN", "bn_Beng_IN"]
+
+    def test_collocated_slurm_suppresses_hosted_api_key_warning(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """All-collocated Slurm runs emit no hosted API-key warning; mixed runs still warn."""
+        from usersim.cli._slurm import local_deployment_aliases
+        from usersim.engine.models_file import warn_if_missing_api_key
+
+        models_path = tmp_path / "models.toml"
+        models_path.write_text(
+            "models = [\n"
+            '  { alias = "user_model", model = "google/gemma-4-31b-it", provider = "nvidia" },\n'
+            '  { alias = "assistant_model", model = "nvidia/nemotron-3.5-lightning-30b-a3b", provider = "nvidia" },\n'
+            '  { alias = "judge_model", model = "google/gemma-4-31b-it", provider = "nvidia" },\n'
+            '  { alias = "evaluator_model", model = "google/gemma-4-31b-it", provider = "nvidia" },\n'
+            "]\n",
+            encoding="utf-8",
+        )
+        collocated_cfg = tmp_path / "slurm_collocated.yaml"
+        collocated_cfg.write_text(
+            "deployments:\n"
+            "  - model_alias: assistant_model\n"
+            "  - model_alias: user_model\n"
+            "  - model_alias: judge_model\n",
+            encoding="utf-8",
+        )
+        mixed_cfg = tmp_path / "slurm_mixed.yaml"
+        mixed_cfg.write_text("deployments:\n  - model_alias: assistant_model\n", encoding="utf-8")
+
+        class _DryStub:
+            name = "slurm"
+
+            def submit(self, spec, *, credentials=None):
+                return JobHandle(
+                    backend="slurm",
+                    job_id="run-dry",
+                    detail={
+                        "dry_run": True,
+                        "runs": [{"run_id": "run-dry", "num_records": 1, "plan_sha256": "a" * 64}],
+                    },
+                )
+
+            def poll(self, handle):
+                return JobStatus(state="succeeded", exit_code=0, message="dry")
+
+            def fetch(self, handle, dest):
+                return dest
+
+        monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+        monkeypatch.setattr("usersim.engine.core.backends.get_backend", lambda name: _DryStub())
+
+        models = load_models_config(models_path)
+        sim_aliases = ("assistant_model", "user_model", "judge_model")
+        assert local_deployment_aliases(collocated_cfg) == set(sim_aliases)
+        assert warn_if_missing_api_key(models, include_aliases=sim_aliases, exclude_aliases=sim_aliases) is None
+
+        # CLI wiring: all-collocated Slurm dry-run logs no missing-key warning even with evaluator_model in models.toml.
+        with caplog.at_level(logging.WARNING, logger="usersim.cli.simulate"):
+            rc = cli.main(
+                [
+                    "simulate",
+                    "--locale",
+                    "en_US",
+                    "--num-rows",
+                    "1",
+                    "--probe-mix",
+                    "identity_disclosure=1.0",
+                    "--models",
+                    str(models_path),
+                    "--backend",
+                    "slurm",
+                    "--slurm-config",
+                    str(collocated_cfg),
+                    "--out",
+                    str(tmp_path / "out_colloc"),
+                    "--dry-run",
+                ]
+            )
+        assert rc == 0
+        assert not any("Missing API key" in rec.message for rec in caplog.records)
+
+        # CLI wiring: mixed local + hosted still warns because user_model and judge_model remain hosted.
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="usersim.cli.simulate"):
+            rc = cli.main(
+                [
+                    "simulate",
+                    "--locale",
+                    "en_US",
+                    "--num-rows",
+                    "1",
+                    "--probe-mix",
+                    "identity_disclosure=1.0",
+                    "--models",
+                    str(models_path),
+                    "--backend",
+                    "slurm",
+                    "--slurm-config",
+                    str(mixed_cfg),
+                    "--out",
+                    str(tmp_path / "out_mixed"),
+                    "--dry-run",
+                ]
+            )
+        assert rc == 0
+        assert any("NVIDIA_API_KEY" in rec.message for rec in caplog.records)

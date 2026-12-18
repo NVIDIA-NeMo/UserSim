@@ -17,6 +17,8 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from usersim.cli._persona_language import persona_datasets_dir
 from usersim.cli._pipeline import (
     build_evaluator_builder,
@@ -49,6 +51,28 @@ logger = logging.getLogger("usersim.cli.slurm")
 SLURM_BATCHES_DIR = ".slurm_batches"
 #: Dot-prefixed folder under ``--out`` for persistent Slurm seed Parquets.
 SLURM_SEEDS_DIR = ".slurm_seeds"
+
+
+def local_deployment_aliases(slurm_config: Path | None) -> set[str]:
+    """Return ``deployments[*].model_alias`` declared in ``slurm_config``, if readable."""
+    if slurm_config is None:
+        return set()
+    try:
+        path = Path(slurm_config)
+        text = path.read_text(encoding="utf-8")
+        raw = json.loads(text) if path.suffix == ".json" else yaml.safe_load(text)
+    except Exception:
+        return set()
+    if not isinstance(raw, Mapping):
+        return set()
+    deployments = raw.get("deployments")
+    if not isinstance(deployments, list):
+        return set()
+    return {
+        str(item["model_alias"])
+        for item in deployments
+        if isinstance(item, Mapping) and isinstance(item.get("model_alias"), str) and item["model_alias"]
+    }
 
 
 def add_slurm_arguments(
