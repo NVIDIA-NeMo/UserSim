@@ -344,7 +344,9 @@ def run(args: argparse.Namespace) -> int:
     if missing:
         raise SystemExit(f"--judges references aliases not in {models_path}: {missing}; declared: {sorted(declared)}")
 
-    backend_name = getattr(args, "backend", "local")
+    from usersim.cli._slurm import resolve_backend_name
+
+    backend_name = resolve_backend_name(args)
     if args.out is None and args.export_builder is None:
         raise SystemExit("--out is required (unless --export-builder is set)")
 

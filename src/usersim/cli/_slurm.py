@@ -75,6 +75,19 @@ def local_deployment_aliases(slurm_config: Path | None) -> set[str]:
     }
 
 
+def resolve_backend_name(args: argparse.Namespace) -> str:
+    """Resolve the execution backend from CLI flags, failing closed on conflicts."""
+    explicit = getattr(args, "backend", None)
+    has_slurm_config = getattr(args, "slurm_config", None) is not None
+    if explicit is None:
+        return "slurm" if has_slurm_config else "local"
+    if has_slurm_config and explicit != "slurm":
+        raise SystemExit(
+            f"--slurm-config cannot be combined with --backend {explicit!r}; omit --backend or pass --backend slurm"
+        )
+    return str(explicit)
+
+
 def add_slurm_arguments(
     parser: argparse.ArgumentParser,
     *,
@@ -88,15 +101,15 @@ def add_slurm_arguments(
         parser.add_argument(
             "--backend",
             choices=known_backends(),
-            default="local",
-            help="Where the run executes (default: local, in this process).",
+            default=None,
+            help="Where the run executes (default: slurm when --slurm-config is given, else local).",
         )
     parser.add_argument(
         "--slurm-config",
         type=Path,
         default=None,
         help=(
-            "Slurm run template (.yaml or .json) for --backend slurm: deployments, "
+            "Slurm run template (.yaml or .json); implies --backend slurm. Supplies deployments, "
             "client CPUs, submission settings, array_tasks, and invocation knobs."
         ),
     )

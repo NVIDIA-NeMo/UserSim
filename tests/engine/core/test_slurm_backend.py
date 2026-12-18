@@ -1634,3 +1634,113 @@ class TestSlurmCliWiring:
             )
         assert rc == 0
         assert any("NVIDIA_API_KEY" in rec.message for rec in caplog.records)
+
+    def test_slurm_config_implies_slurm_backend_and_rejects_local_conflict(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Passing --slurm-config selects the slurm backend automatically and rejects --backend local."""
+        submitted: list[str] = []
+
+        class _DryStub:
+            name = "slurm"
+
+            def submit(self, spec, *, credentials=None):
+                submitted.append(spec.name)
+                return JobHandle(
+                    backend="slurm",
+                    job_id="run-implied",
+                    detail={
+                        "dry_run": True,
+                        "runs": [{"run_id": "run-implied", "num_records": 1, "plan_sha256": "a" * 64}],
+                    },
+                )
+
+            def poll(self, handle):
+                return JobStatus(state="succeeded", exit_code=0, message="dry")
+
+            def fetch(self, handle, dest):
+                return dest
+
+        monkeypatch.setattr("usersim.engine.core.backends.get_backend", lambda name: _DryStub())
+        slurm_cfg = tmp_path / "slurm.yaml"
+        slurm_cfg.write_text("deployments: []\n", encoding="utf-8")
+
+        # simulate: omitting --backend routes to slurm when --slurm-config is given.
+        rc_sim = cli.main(
+            [
+                "simulate",
+                "--locale",
+                "en_US",
+                "--num-rows",
+                "1",
+                "--probe-mix",
+                "identity_disclosure=1.0",
+                "--models",
+                str(_DEFAULT_MODELS),
+                "--slurm-config",
+                str(slurm_cfg),
+                "--out",
+                str(tmp_path / "sim_out"),
+                "--dry-run",
+            ]
+        )
+        assert rc_sim == 0
+        assert submitted == ["simulate"]
+
+        # eval: omitting --backend routes to slurm when --slurm-config is given.
+        traj_root = tmp_path / "traj"
+        run_id = "1700000009"
+        write_partitioned_dataset(
+            pd.DataFrame(
+                [
+                    {
+                        "trajectory_id": "t-1",
+                        "locale": "en_US",
+                        "probe_family": "identity_disclosure",
+                        "conversation_messages": "[]",
+                    }
+                ]
+            ),
+            run_subroot(traj_root, run_id),
+        )
+        rc_eval = cli.main(
+            [
+                "eval",
+                "--run",
+                run_id,
+                "--trajectories",
+                str(traj_root),
+                "--models",
+                str(_DEFAULT_MODELS),
+                "--slurm-config",
+                str(slurm_cfg),
+                "--out",
+                str(tmp_path / "eval_out"),
+                "--dry-run",
+            ]
+        )
+        assert rc_eval == 0
+        assert submitted == ["simulate", "eval"]
+
+        # Explicit conflict: --backend local + --slurm-config fails closed.
+        with pytest.raises(SystemExit, match="--slurm-config cannot be combined with --backend 'local'"):
+            cli.main(
+                [
+                    "simulate",
+                    "--locale",
+                    "en_US",
+                    "--num-rows",
+                    "1",
+                    "--probe-mix",
+                    "identity_disclosure=1.0",
+                    "--models",
+                    str(_DEFAULT_MODELS),
+                    "--backend",
+                    "local",
+                    "--slurm-config",
+                    str(slurm_cfg),
+                    "--out",
+                    str(tmp_path / "conflict_out"),
+                    "--dry-run",
+                ]
+            )

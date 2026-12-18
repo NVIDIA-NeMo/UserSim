@@ -490,7 +490,9 @@ def run(args: argparse.Namespace) -> int:
     if args.materialize_inputs:
         return _materialize_inputs(args, models, probe_mix, probe_options)
 
-    backend_name = getattr(args, "backend", "local")
+    from usersim.cli._slurm import resolve_backend_name
+
+    backend_name = resolve_backend_name(args)
     if args.dry_run and backend_name != "slurm":
         run_locales = (
             _locales_from_panel(args.panel) if args.panel and Path(args.panel).is_file() else list(args.locale or [])
@@ -822,11 +824,11 @@ def _warn_missing_api_key(
     store_reasoning: bool,
 ) -> None:
     """Warn when any hosted model alias used by this command lacks its API key."""
+    from usersim.cli._slurm import local_deployment_aliases, resolve_backend_name
     from usersim.engine.models_file import warn_if_missing_api_key
 
-    if getattr(args, "backend", "local") == "slurm":
+    if resolve_backend_name(args) == "slurm":
         from usersim.cli._pipeline import simulator_config as _build_sim_cfg
-        from usersim.cli._slurm import local_deployment_aliases
         from usersim.engine.config import simulator_model_aliases
 
         sim_cfg = _build_sim_cfg(
@@ -906,7 +908,9 @@ def _run_inputs(args: argparse.Namespace, models, models_path: Path) -> int:
     else:
         print("  run_id:        new, assigned when the first rows are saved")
     print(f"  output:        {args.out}")
-    backend_name = getattr(args, "backend", "local")
+    from usersim.cli._slurm import resolve_backend_name
+
+    backend_name = resolve_backend_name(args)
     if args.dry_run and backend_name != "slurm":
         return 0
 
