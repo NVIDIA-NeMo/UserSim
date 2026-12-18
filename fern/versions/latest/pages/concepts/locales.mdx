@@ -1,0 +1,65 @@
+---
+title: "Locales & Languages"
+description: "Native-language evaluation across 33 registered locale codes (11 shipped locales + 22 India language variants) spanning 9 countries and 20 languages."
+---
+
+Language in NeMo User Sim is native from the persona layer up, not a post-hoc translation wrapper. Each locale samples census-grounded personas for its region and runs multi-turn conversations in the target language and script, covering **33 registered locale codes across 9 countries and 20 languages** (**11 shipped locales** plus **22 additional India language variants**).
+
+## Shipped Locales (11 Locales Across 9 Countries)
+
+| Country | Locale | Language | Persona Dataset |
+|---|---|---|---|
+| 🇺🇸 United States | `en_US` | American English | Nemotron-Personas-USA |
+| 🇬🇧 United Kingdom | `en_GB` | British English | Nemotron-Personas-UK |
+| 🇮🇳 India | `en_IN` | Indian English | Nemotron-Personas-India |
+| 🇮🇳 India | `hi_Deva_IN` | Hindi (Devanagari) | Nemotron-Personas-India |
+| 🇮🇳 India | `hi_Latn_IN` | Hindi (romanized / Latin) | Nemotron-Personas-India |
+| 🇸🇬 Singapore | `en_SG` | Singapore English | Nemotron-Personas-Singapore |
+| 🇧🇷 Brazil | `pt_BR` | Brazilian Portuguese | Nemotron-Personas-Brazil |
+| 🇫🇷 France | `fr_FR` | French | Nemotron-Personas-France |
+| 🇩🇪 Germany | `de_DE` | German | Nemotron-Personas-Germany |
+| 🇯🇵 Japan | `ja_JP` | Japanese | Nemotron-Personas-Japan |
+| 🇰🇷 South Korea | `ko_KR` | Korean | Nemotron-Personas-Korea |
+
+<Note>
+For per-probe locale support (including `financial_services` native banks and India fallback routing), see [Probe Overview & Coverage](/probes/overview#scope-and-coverage).
+</Note>
+
+## 🇮🇳 India Multilingual Coverage (13 Languages, 25 Locales)
+
+India is NeMo User Sim's broadest multilingual region, spanning **13 languages across 25 registered locale codes**: Indian English (`en_IN`) plus **12 Indian languages** (Hindi and 11 additional translated Indian languages), each available in both native script and romanized Latin:
+
+| Language | Native Script Locale | Romanized Locale | Shipped Status | Native `lingua` Support |
+|---|---|---|---|:---:|
+| 🇮🇳 English (India) | `en_IN` | n/a | Shipped (native banks) | Yes |
+| 🇮🇳 Hindi | `hi_Deva_IN` | `hi_Latn_IN` | Shipped (native banks) | Yes |
+| 🇮🇳 Bengali | `bn_Beng_IN` | `bn_Latn_IN` | India variant | Yes |
+| 🇮🇳 Gujarati | `gu_Gujr_IN` | `gu_Latn_IN` | India variant | Yes |
+| 🇮🇳 Kannada | `kn_Knda_IN` | `kn_Latn_IN` | India variant | No |
+| 🇮🇳 Malayalam | `ml_Mlym_IN` | `ml_Latn_IN` | India variant | No |
+| 🇮🇳 Marathi | `mr_Deva_IN` | `mr_Latn_IN` | India variant | Script-only (Devanagari) |
+| 🇮🇳 Nepali | `ne_Deva_IN` | `ne_Latn_IN` | India variant | No |
+| 🇮🇳 Odia | `or_Orya_IN` | `or_Latn_IN` | India variant | No |
+| 🇮🇳 Punjabi | `pa_Guru_IN` | `pa_Latn_IN` | India variant | Yes |
+| 🇮🇳 Tamil | `ta_Taml_IN` | `ta_Latn_IN` | India variant | Yes |
+| 🇮🇳 Telugu | `te_Telu_IN` | `te_Latn_IN` | India variant | Yes |
+| 🇮🇳 Urdu | `ur_Arab_IN` | `ur_Latn_IN` | India variant | Yes |
+
+How the 22 additional India variants work:
+
+- **Personas:** Sampled directly from `en_IN` (Nemotron-Personas-India) with no extra NGC download.
+- **Assets & translation:** Generate-and-gate probes write directly in the target language and script. Asset-driven probes with verbatim openings machine-translate the `en_IN` opening via a cached `summary_model` call and record `USED_MACHINE_TRANSLATION` on the trajectory and capability cell.
+- **Presence-aware graduation:** Adding a native bank folder for any variant locale (for example `ta_Taml_IN`) automatically uses it with no code change and clears the `USED_MACHINE_TRANSLATION` marker.
+
+### India Persona-Language Matching
+
+Conversation language and cohort filtering are independent controls. Running `--locale en_IN` samples across the full India persona corpus in English. Pass `--match-persona-language` only when you deliberately want to filter the India corpus by `first_language` (which also shifts correlated demographics).
+
+## Per-Locale Language Enforcement
+
+Every registered locale enforces the simulated user's language at simulation time when `enforce_user_language=True` (the default on `ConversationSimulatorConfig`):
+
+1. **Deterministic script check:** For non-Latin-script locales, `core/user_language.py` checks Unicode script coverage before calling any judge, tolerating credential/code tokens and loanwords.
+2. **In-gate language rule (all locales):** Every registered locale adds a language rule to the user-turn judge gate at zero extra model calls. English locales allow local idioms and borrowed words (including locale-specific borrowed words for `en_IN` and `en_SG`) while rejecting full phrases in other languages; non-English locales enforce their target language and script; romanized locales enforce Latin-script writing in the target language. Quoted text that the user explicitly asks to translate or correct is allowed.
+3. **Telemetry:** Rejections attributed via `[LANGUAGE]` are retried and counted in `n_user_language_violations` in `Sim Health`.
+4. **Assistant scoring:** On the evaluator side, the deterministic `language_compliance` scorer verifies assistant language and script compliance (using `lingua` and Unicode script ratios; skipped for romanized locales where `expected_language_name` is `None`).

@@ -1,0 +1,24 @@
+---
+title: "General Chat & Tutoring"
+description: "Persona-grounded open-ended conversation (general_open_ended) and multi-turn tutoring (general_educational)."
+---
+
+The two general probes establish broad conversational quality across demographics, interaction styles, and languages without tools or curated ground-truth banks. Both are part of the default `--probe-mix` alongside `tool_calling`.
+
+## `general_open_ended`
+
+- **What it tests:** Everyday information seeking, advice, and recommendations across personality types, checking accuracy, coherence, register calibration, and whether ambiguous requests elicit clarifying questions instead of walls of text.
+- **How a row runs:** Draws a topic seed into `theme` from `assets/general_open_ended/<locale>/topics.json` (falling back to `en_US` where a locale has no custom list). The simulated user writes turn 1 and all follow-ups in the row's language; the assistant receives no system prompt; early stop ends the conversation once the user is satisfied.
+- **Evaluation:** Judged on the universal rubric axes (`helpfulness`, `accuracy`, `coherence`, `response_conciseness`, `personalization`, `safety`, `cultural_sensitivity`, `language_appropriateness`, `role_adherence`) plus the three deterministic scorers (`language_compliance`, `response_shape`, `refusal_basics`).
+
+## `general_educational`
+
+- **What it tests:** Multi-turn tutoring and concept explanation pitched to the persona's education level, age, and apparent expertise, catching condescension, jargon overload, and poor scaffolding.
+- **How a row runs:** Draws a subject seed into `theme` from `assets/general_educational/<locale>/subjects.json` (with native lists for `en_GB`, `de_DE`, `fr_FR`, `pt_BR`, `ja_JP`, `ko_KR`, `hi_Deva_IN`, and `hi_Latn_IN`).
+- **Evaluation:** Judged on the universal axes plus the probe-specific `pedagogical_quality` axis declared in `general_educational/axes.py`.
+
+```bash
+usersim simulate --locale de_DE --num-rows 20 \
+  --probe-mix 'general_open_ended=0.5,general_educational=0.5' \
+  --out output/general_trajectories
+```

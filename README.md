@@ -6,11 +6,12 @@
 
 > Simulate a statistically representative population of users, sampled from
 > persona datasets (e.g., census-grounded), having multi-turn conversations with
-> your model or agentic system. Every run produces auditable
-> trajectories: evaluation signal, failure analysis, and curated training data,
-> before you have production traffic to learn from.
+> your model or agentic system. Use the same simulation engine for **dynamic,
+> diverse, multilingual evaluation** (harder to game than static benchmarks) and
+> **targeted synthetic data generation** to close capability gaps, before you
+> have production traffic to learn from.
 
-**14 probes · 11 shipped locales across 9 countries (+ 22 preview India-language variants) · 8M+ census-grounded personas · 3,397 tools across 143 toolsets for agentic runs · 12 evaluator scorers · 4,000+ tests · offline `usersim smoke` in seconds**
+**14 probes · 33 registered locales across 9 countries and 20 languages (11 shipped + 22 India variants, covering 13 Indian languages) · 8M+ census-grounded personas · 3,397 tools across 143 toolsets for agentic runs · 12 evaluator scorers · 5,300+ tests · offline `usersim smoke` in seconds**
 
 <img src="https://raw.githubusercontent.com/NVIDIA-NeMo/UserSim/main/docs/images/hero.jpg" width="800" alt="NeMo User Sim: Population-Grounded User Simulation. Simulated users in the USA, Brazil, France, India and Japan, each speaking their own language under a different probe, on a world map beside headline counts for people represented, languages, locales and probes.">
 
@@ -39,8 +40,10 @@ through probabilistic graphical models that enforce realistic correlations
 between attributes, and written natively in each region's language.
 Specifically, it samples an extended version of these datasets distributed
 through [NGC](https://catalog.ngc.nvidia.com/resources?query=nemotron-personas),
-which adds the OCEAN personality traits, names and further fields that the
-behavioral features depend on.
+which adds the [Big Five (OCEAN)](https://en.wikipedia.org/wiki/Big_Five_personality_traits)
+personality traits (Openness, Conscientiousness, Extraversion, Agreeableness,
+and Neuroticism), names and further fields that the behavioral features depend
+on.
 
 The datasets aren't bundled: you download each locale you need once, as the
 setup below shows. They carry their own license, separate from this project's,
@@ -62,9 +65,10 @@ downstream evaluation reads.
 
 <img src="https://raw.githubusercontent.com/NVIDIA-NeMo/UserSim/main/docs/images/architecture.jpg" width="800" alt="NeMo User Sim architecture: personas, behavior and a probe define the simulated user; a multi-turn simulation runs that user against your model or agent; the evaluator turns the stored trajectories into a capability report and training data. Plug markers show where an installed package extends the framework.">
 
-Every run answers four questions in order: **who** is the user, **how** do
-they behave, **what** capability is being probed, and **how well** did the
-assistant handle it.
+NeMo User Sim uses who people are (where they live, their age, education,
+occupation, interests, and native language) together with how they communicate
+to drive genuinely diverse multi-turn interactions, enabling far more
+comprehensive evaluation than static benchmarks and rich, varied synthetic data.
 [`architecture/overview.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/overview.md)
 walks through each layer and where it extends.
 
@@ -88,12 +92,16 @@ walks through each layer and where it extends.
   evaluator runs out of sim, so iterating on a judge or rubric never
   re-simulates.
 
-**Two outputs from one run.** The same trajectories answer two questions.
-*How is the system doing*: population-stratified scores across demographics,
-languages and interaction styles. And *what should it learn next*: the
-trajectories that passed your quality gates, curated into a dataset with the
-demographic metadata still attached, so you can target the populations or
-probes where it is weakest.
+**Two complementary workflows on one platform.** *Dynamic capability
+evaluation* (typically backed by frontier user and judge models) surfaces
+population-stratified weaknesses across demographics, languages, and interaction
+styles. Because conversations draw dynamically from millions of distinct
+personas rather than a small fixed prompt list, these evaluations are far harder
+to memorize or overfit ("benchmax") than static benchmarks. *Targeted synthetic
+data generation* (typically backed by open-weight models, with judge-gated
+resampling via `--max-assistant-attempts` and offline curation via
+`usersim select`) then generates diverse multi-turn training trajectories to
+close the capability gaps evaluation uncovered.
 
 **Every trajectory is auditable.** A run records the full message list, each
 tool call and its result, the per-turn judge decisions, the assets and prompt
@@ -101,12 +109,17 @@ versions it drew on, and the resolved model identities. A number in a report
 can always be traced back to the conversation that produced it, which is what
 makes failure analysis possible rather than just scoring.
 
-**How it differs.** Benchmarks like MMLU or tau-bench define the task first
-and bolt on users second; this inverts that: start with a census-grounded
-population, then derive tasks from persona attributes. The user is simulated
-with the same care as the system under test. The test surface grows
-through a probe registry rather than being frozen at release, and extensions
-plug in through entry points without forking the repository.
+**How it differs.** Benchmarks like MMLU or tau-bench define fixed tasks first
+and bolt on generic users second; this inverts that: start with a
+census-grounded population at million-user scale, then drive diverse multi-turn
+interactions from persona attributes. The user is simulated with the same care
+as the system under test. The test surface grows through a probe registry rather
+than being frozen at release, and extensions plug in through entry points
+without forking the repository (for example,
+[Sword Health's MindEval2 benchmark](https://github.com/SWORDHealth/mind-eval/blob/master/assets/paper.pdf)
+runs three-session clinical patient simulations on User Sim's engine as an
+out-of-tree probe with no fork, rated 3.55/5 for realism by clinicians vs. 2.10
+to 3.06 for earlier simulators).
 
 ## 🤝 NeMo User Sim × NeMo Gym: Better Together
 
@@ -219,12 +232,12 @@ lists every scorer. A probe that takes settings gets them with
 [`docs/probes.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/probes.md#a-probes-settings)
 lists each probe's settings.
 
-### Curate training data
+### Curate synthetic training data
 
-Simulation produces evaluation signal and training data from the same run.
-`select` applies quality gates over the evaluator's scores and the
-simulator's own health metrics, then writes the passing subset with a funnel
-manifest recording why each row survived:
+For training-data runs (typically powered by open-weight models, optionally with
+`--max-assistant-attempts` resampling), `select` applies quality gates over the
+evaluator's scores and the simulator's own health metrics, then writes the
+passing subset with a funnel manifest recording why each row survived:
 
 ```bash
 usersim select --trajectories output/trajectories \
@@ -266,12 +279,15 @@ the same setup resumes its run.
 ### Models
 
 Inference defaults to [build.nvidia.com](https://build.nvidia.com) through
-Data Designer's `nvidia` provider. Six aliases configure a full run:
-`user_model`, `assistant_model` and `judge_model` drive the simulation,
-`api_response_model` and `summary_model` support it, and `evaluator_model`
-scores the result. All six are cataloged in
-[`src/usersim/cli/models_default.toml`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/src/usersim/cli/models_default.toml);
-point `--models` at your own file to change providers, endpoints or sampling.
+Data Designer's `nvidia` provider. Six core aliases configure simulation and
+evaluation (`user_model`, `assistant_model`, and `judge_model` drive the
+simulation; `api_response_model` and `summary_model` support it; and
+`evaluator_model` scores the result), alongside optional aliases for asset
+generation (`doc_gen_model`, `asset_judge_model`), dense retrieval
+(`embedding_model`), and tool-response judging (`api_response_judge_model`).
+[`src/usersim/cli/models_default.toml`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/src/usersim/cli/models_default.toml)
+ships the default 9-alias template; point `--models` at your own file to change
+providers, endpoints, or sampling.
 
 `simulate`, `eval` and `gen-assets` take `--dry-run`, which resolves the run's
 full plan and exits before the first network call.
@@ -310,9 +326,9 @@ full plan and exits before the first network call.
 Simulation is a measurement system that reaches populations and scenarios
 production traffic won't. It complements real-user data rather than replacing
 it, and it's strongest where you have ground truth to check against: tool
-calls that either match a schema or don't, a tool sequence that either
-achieved the expected state change or didn't, facts that are either right or
-wrong, red-flag symptoms that were either caught or missed. Those are also
+calls that either match a schema or don't, a tool sequence that called the
+right tools in the right order without unauthorized actions, facts that are
+either right or wrong, red-flag symptoms that were either caught or missed. Those are also
 the checks that matter most for an agent, where the final message can look
 fine while the actions behind it were wrong.
 

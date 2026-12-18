@@ -5,10 +5,9 @@
 
 Reads one trajectory row (conversation messages + persona + probe
 metadata + simulation outcome) and writes a single wide JSON cell
-containing per-axis × per-judge scores plus deterministic scorer
-outputs. The reporting layer (``reporting/``) handles
-wide -> long via ``pd.melt`` for inter-judge agreement, intersectional
-heatmaps, etc.
+containing per-axis × per-judge scores plus scorer
+outputs. The reporting layer (``reporting/``) decodes these cells
+to build the capability × locale matrix and per-axis drill-downs.
 
 Cell envelope (the JSON written into ``self.config.name``):
 

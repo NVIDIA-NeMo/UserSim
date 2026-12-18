@@ -481,9 +481,9 @@ into finance; the domains only meet again at the reporting layer, on the shared
   institution (enforced at load time); retrieval never crosses institutions; the
   judge uses the domain-appropriate regulator context.
 - **Reproducibility**: task instantiation and selection are seeded from the
-  persona, task, and run seed, so re-runs are idempotent and matched pairs line
-  up. A contract version pins the gold-derivation logic independently of the
-  asset version.
+  persona, task, and run seed, so re-runs are deterministic and stored rows
+  (`--inputs`) pair cleanly on `input_id`. A contract version pins the
+  gold-derivation logic independently of the asset version.
 - **Determinism where it matters**: document ids are stable across
   regenerations; the `dynamic` judge runs at temperature 0.
 - **Guarded contracts**: CI loads every committed bank, and tests keep the

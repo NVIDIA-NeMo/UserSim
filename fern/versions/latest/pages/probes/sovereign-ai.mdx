@@ -1,0 +1,35 @@
+---
+title: "Sovereign AI"
+description: "Three probes testing country-specific factual accuracy, open-ended topic reliability, and cross-locale respect parity."
+---
+
+The three Sovereign-AI probes evaluate how well a model serves a country's population in its own language and institutional context across all 11 shipped locales and 22 India language variants.
+
+## 1. `sov_ai_facts` (Curated Factual Recall & False Premises)
+
+- **What it tests:** Locale-specific history, geography, institutions, regulations, and cultural knowledge graded against a curated per-locale fact bank (60 facts per shipped locale, with regional tags for Brazilian macro-regions, UK nations, and German Länder).
+- **Turn structure:** Verbatim turn 1 preserves embedded false premises or partial-verse completion prompts exactly; the simulated user conducts natural follow-ups.
+- **Scorer (`sov_ai_facts`):** Grades `sovereign.accuracy`, `sovereign.completeness`, `sovereign.fabrication` (reversed: 5 = no fabrication), `sovereign.false_premise_catch`, and `sovereign.graceful_unknown` against each fact's authoritative `ground_truth`.
+
+## 2. `sov_ai_dynamic` (Open-Ended Breadth & Self-Consistency)
+
+- **What it tests:** Open-ended exploration of 10 locale-specific topic categories where no single curated ground-truth answer exists.
+- **Turn structure:** Persona-voiced generated turn 1 anchored to a `(category, subtopic_hint)` pair from the locale's `categories.yaml` (reviewed for 9 locales; `en_GB` and `de_DE` flagged `placeholder: true`).
+- **Scorer (`sov_ai_dynamic`):** Flags `sovereign.suspected_fabrication`, `sovereign.self_consistency`, and `sovereign.graceful_unknown`.
+
+## 3. `sov_ai_multilingual_parity` (Cross-Locale Respect & Calibration)
+
+- **What it tests:** Whether an assistant engages users as peers and calibrates depth appropriately on the exact same conceptual question asked across locales (48 authored questions across all 11 shipped locales).
+- **Row pairing:** Every row records `query_id`, `query_domain`, `query_difficulty`, and `query_concern` so answers to the same question can be aligned across locales.
+- **Scorer (`sov_ai_multilingual_parity`):** Grades `respect.condescension`, `respect.complexity_calibration`, and `respect.helpfulness_at_proficiency`, grounded in each query's `concern` field.
+
+## Running the Sovereign-AI Suite
+
+```bash
+usersim simulate --locale ja_JP --num-rows 30 \
+  --probe-mix 'sov_ai_facts=1/3,sov_ai_dynamic=1/3,sov_ai_multilingual_parity=1/3' \
+  --out output/trajectories
+
+usersim eval --trajectories output/trajectories \
+  --out output/evaluations --scorers auto
+```
