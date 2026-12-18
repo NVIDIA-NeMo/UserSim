@@ -168,8 +168,13 @@ def _partition_counts(num_records: int, shard_count: int) -> list[int]:
     ]
 
 
-def _slice_parquet_seed(seed_path: Path, counts: Sequence[int]) -> list[Path]:
-    """Write ``len(counts)`` disjoint row-range Parquet slices beside ``seed_path``."""
+def _slice_parquet_seed(
+    seed_path: Path,
+    counts: Sequence[int],
+    *,
+    output_dir: Path | None = None,
+) -> list[Path]:
+    """Write ``len(counts)`` disjoint row-range Parquet slices under ``output_dir`` (or beside ``seed_path``)."""
     import pyarrow.parquet as pq
 
     table = pq.read_table(seed_path)
@@ -178,7 +183,8 @@ def _slice_parquet_seed(seed_path: Path, counts: Sequence[int]) -> list[Path]:
         raise ConfigError(
             f"requested {total} rows across {len(counts)} shards, but seed table {seed_path} has only {table.num_rows}"
         )
-    shard_dir = seed_path.parent / f".shards_{uuid.uuid4().hex[:10]}"
+    base_dir = output_dir if output_dir is not None else seed_path.parent
+    shard_dir = base_dir / f".shards_{uuid.uuid4().hex[:10]}"
     shard_dir.mkdir(parents=True, exist_ok=True)
     paths: list[Path] = []
     offset = 0
@@ -601,6 +607,8 @@ class SlurmBackend:
             source_env.update(credentials)
 
         native_plugin_sharding = _supports_native_plugin_sharding()
+        out_param = params.get("out")
+        shard_output_dir = Path(str(out_param)).resolve() / ".slurm_seeds" if out_param else None
         planned_submissions = self._expand_jobs(
             jobs=jobs,
             template=template,
@@ -610,6 +618,7 @@ class SlurmBackend:
             native_plugin_sharding=native_plugin_sharding,
             dry_run=dry_run,
             custom_providers=custom_providers,
+            shard_output_dir=shard_output_dir,
         )
 
         use_lane_chaining = (
@@ -692,6 +701,7 @@ class SlurmBackend:
         native_plugin_sharding: bool,
         dry_run: bool,
         custom_providers: Sequence[Mapping[str, Any]],
+        shard_output_dir: Path | None = None,
     ) -> list[dict[str, Any]]:
         """Build per-submission configs, choosing native arrays or client-side fan-out per job."""
         planned: list[dict[str, Any]] = []
@@ -775,7 +785,10 @@ class SlurmBackend:
                 shard_seeds: list[str | None] = (
                     [str(Path(seed_path).resolve())] * effective_shards
                     if dry_run
-                    else [str(p) for p in _slice_parquet_seed(Path(seed_path).resolve(), counts)]
+                    else [
+                        str(p)
+                        for p in _slice_parquet_seed(Path(seed_path).resolve(), counts, output_dir=shard_output_dir)
+                    ]
                 )
             else:
                 shard_seeds = [str(Path(seed_path).resolve()) if seed_path else None] * effective_shards

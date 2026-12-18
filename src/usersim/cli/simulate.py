@@ -761,11 +761,20 @@ def _run_inputs(args: argparse.Namespace, models, models_path: Path) -> int:
         inputs = prepare_episode_inputs(
             load_episode_inputs(args.inputs), assets_dir=args.assets_dir, source=args.inputs
         )
-        plan = plan_inputs_run(inputs, models, args.out, skip_existing=not args.no_skip_existing)
     except (OSError, ValueError) as error:
         raise SystemExit(f"--inputs {args.inputs}: {error}") from None
     verify_probe_locales(inputs.probe_locales, inputs.assets_dir)
     verify_probe_options(inputs.config.get("probe_options"))
+
+    if args.export_builder is not None:
+        from usersim.cli._slurm import export_inputs_builder
+
+        return export_inputs_builder(export_path=args.export_builder, inputs=inputs, models=models)
+
+    try:
+        plan = plan_inputs_run(inputs, models, args.out, skip_existing=not args.no_skip_existing)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"--inputs {args.inputs}: {error}") from None
 
     config = inputs.config
     print("usersim simulate --inputs" + (" — dry run" if args.dry_run else ""))
@@ -795,6 +804,8 @@ def _run_inputs(args: argparse.Namespace, models, models_path: Path) -> int:
         logger.warning(msg)
 
     if backend_name == "slurm":
+        from contextlib import ExitStack
+
         from usersim.cli._inputs import replay_trajectory_id
         from usersim.cli._slurm import (
             _custom_provider_dicts,
@@ -814,72 +825,84 @@ def _run_inputs(args: argparse.Namespace, models, models_path: Path) -> int:
             row, new_id = stored[input_id]
             by_locale.setdefault(row["usersim_config"]["locale"], {})[input_id] = (row, new_id)
 
-        params: dict[str, Any] = {
-            "inputs": str(Path(args.inputs).resolve()),
-            "out": str(Path(args.out).resolve()),
-            "models_path": str(models_path),
-            "assets_dir": str(inputs.assets_dir) if inputs.assets_dir is not None else None,
-            "skip_existing": not args.no_skip_existing,
-            "dry_run": bool(args.dry_run),
-            "custom_providers": _custom_provider_dicts(models),
-            "slurm_jobs": build_inputs_slurm_jobs(by_locale=by_locale, inputs=inputs, models=models, out=args.out),
-        }
-        if getattr(args, "slurm_config", None) is not None:
-            params["slurm_config"] = str(args.slurm_config.resolve())
-        if getattr(args, "slurm_profile", None) is not None:
-            params["slurm_profile"] = str(args.slurm_profile.resolve())
-        if getattr(args, "slurm_cluster", None) is not None:
-            params["slurm_cluster"] = args.slurm_cluster
-
-        backend = get_backend(backend_name)
-        batch_metadata = {
-            "inputs_source": str(Path(args.inputs).resolve()),
-            "assets_dir": str(inputs.assets_dir) if inputs.assets_dir is not None else None,
-            "skip_existing": not args.no_skip_existing,
-        }
-
-        def _on_inputs_complete(handle, batch_manifest) -> int:
-            source = batch_manifest if batch_manifest is not None else handle.detail["runs"][0]["run_dir"]
-            run_id, written, manifest_written = import_slurm_inputs(
-                source,
-                out=args.out,
-                models=models,
-                models_path=models_path,
-                inputs=inputs,
-                skip_existing=not args.no_skip_existing,
-                source_invocation=f"data_designer_slurm:{handle.job_id}",
+        with ExitStack() as stack:
+            dry_seed_dir = (
+                Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="usersim_inputs_dryrun_")))
+                if args.dry_run
+                else None
             )
-            if not written:
-                print("no new trajectories generated")
+            params: dict[str, Any] = {
+                "inputs": str(Path(args.inputs).resolve()),
+                "out": str(Path(args.out).resolve()),
+                "models_path": str(models_path),
+                "assets_dir": str(inputs.assets_dir) if inputs.assets_dir is not None else None,
+                "skip_existing": not args.no_skip_existing,
+                "dry_run": bool(args.dry_run),
+                "custom_providers": _custom_provider_dicts(models),
+                "slurm_jobs": build_inputs_slurm_jobs(
+                    by_locale=by_locale,
+                    inputs=inputs,
+                    models=models,
+                    out=args.out,
+                    seed_dir=dry_seed_dir,
+                ),
+            }
+            if getattr(args, "slurm_config", None) is not None:
+                params["slurm_config"] = str(args.slurm_config.resolve())
+            if getattr(args, "slurm_profile", None) is not None:
+                params["slurm_profile"] = str(args.slurm_profile.resolve())
+            if getattr(args, "slurm_cluster", None) is not None:
+                params["slurm_cluster"] = args.slurm_cluster
+
+            backend = get_backend(backend_name)
+            batch_metadata = {
+                "inputs_source": str(Path(args.inputs).resolve()),
+                "assets_dir": str(inputs.assets_dir) if inputs.assets_dir is not None else None,
+                "skip_existing": not args.no_skip_existing,
+            }
+
+            def _on_inputs_complete(handle, batch_manifest) -> int:
+                source = batch_manifest if batch_manifest is not None else handle.detail["runs"][0]["run_dir"]
+                run_id, written, manifest_written = import_slurm_inputs(
+                    source,
+                    out=args.out,
+                    models=models,
+                    models_path=models_path,
+                    inputs=inputs,
+                    skip_existing=not args.no_skip_existing,
+                    source_invocation=f"data_designer_slurm:{handle.job_id}",
+                )
+                if not written:
+                    print("no new trajectories generated")
+                    return 0
+                print(f"wrote {written} new trajectories to run={run_id} under {args.out}")
+                if manifest_written is not None:
+                    print(f"  manifest:      {manifest_written}")
+                print(
+                    f"\nNext step: score them\n  usersim eval --run {run_id} \\\n"
+                    f"    --trajectories {args.out} --out output/evaluations"
+                )
                 return 0
-            print(f"wrote {written} new trajectories to run={run_id} under {args.out}")
-            if manifest_written is not None:
-                print(f"  manifest:      {manifest_written}")
-            print(
-                f"\nNext step: score them\n  usersim eval --run {run_id} \\\n"
-                f"    --trajectories {args.out} --out output/evaluations"
-            )
-            return 0
 
-        def _inputs_import_hint(handle, batch_manifest) -> str:
-            target = batch_manifest if batch_manifest is not None else handle.detail["runs"][0]["run_dir"]
-            return (
-                f"\nNext step: once finished, import the Slurm output into User Sim\n"
-                f"  usersim simulate --import-slurm {target} \\\n"
-                f"    --models {models_path} --out {args.out}"
-            )
+            def _inputs_import_hint(handle, batch_manifest) -> str:
+                target = batch_manifest if batch_manifest is not None else handle.detail["runs"][0]["run_dir"]
+                return (
+                    f"\nNext step: once finished, import the Slurm output into User Sim\n"
+                    f"  usersim simulate --import-slurm {target} \\\n"
+                    f"    --models {models_path} --out {args.out}"
+                )
 
-        return execute_backend_job(
-            backend,
-            JobSpec(name="simulate-inputs", params=params),
-            out=args.out,
-            wait=bool(getattr(args, "wait", False)),
-            poll_interval=float(getattr(args, "poll_interval", 15.0)),
-            batch_kind="simulate-inputs",
-            batch_metadata=batch_metadata,
-            on_complete=_on_inputs_complete,
-            next_import_hint=_inputs_import_hint,
-        )
+            return execute_backend_job(
+                backend,
+                JobSpec(name="simulate-inputs", params=params),
+                out=args.out,
+                wait=bool(getattr(args, "wait", False)),
+                poll_interval=float(getattr(args, "poll_interval", 15.0)),
+                batch_kind="simulate-inputs",
+                batch_metadata=batch_metadata,
+                on_complete=_on_inputs_complete,
+                next_import_hint=_inputs_import_hint,
+            )
 
     def job() -> int:
         try:

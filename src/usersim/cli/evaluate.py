@@ -401,6 +401,9 @@ def run(args: argparse.Namespace) -> int:
         )
 
     if args.export_builder is not None or backend_name == "slurm":
+        import tempfile
+        from contextlib import ExitStack
+
         from usersim.cli._slurm import (
             _custom_provider_dicts,
             execute_backend_job,
@@ -408,33 +411,49 @@ def run(args: argparse.Namespace) -> int:
             import_slurm_evaluations,
         )
 
-        traj_run_root = run_subroot(traj_path, run_id) if is_partitioned_directory(traj_path) else traj_path
-        if is_partitioned_directory(traj_run_root):
-            seed_dir = (
-                args.export_builder.resolve().parent
-                if args.export_builder is not None
-                else Path(args.out).resolve() / ".slurm_seeds"
-            )
-            seed_dir.mkdir(parents=True, exist_ok=True)
-            seed_parquet = seed_dir / f"trajectories_run_{run_id}.parquet"
-            write_parquet_file(read_partitioned_dataset(traj_run_root), seed_parquet)
-        else:
-            seed_parquet = traj_run_root
+        with ExitStack() as stack:
+            traj_run_root = run_subroot(traj_path, run_id) if is_partitioned_directory(traj_path) else traj_path
+            if args.export_builder is not None:
+                seed_dir = args.export_builder.resolve().parent
+            elif args.dry_run:
+                seed_dir = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="usersim_eval_dryrun_")))
+            else:
+                seed_dir = Path(args.out).resolve() / ".slurm_seeds"
 
-        seed_df, sampled, num_records, sample_pass = _choose_rows(args, seed_parquet)
-        if sampled is not None:
-            sampled_path = seed_parquet.with_name(f"{seed_parquet.stem}_sampled.parquet")
-            write_parquet_file(sampled, sampled_path)
-            seed_parquet = sampled_path
+            if is_partitioned_directory(traj_run_root):
+                seed_dir.mkdir(parents=True, exist_ok=True)
+                seed_parquet = seed_dir / f"trajectories_run_{run_id}.parquet"
+                write_parquet_file(read_partitioned_dataset(traj_run_root), seed_parquet)
+            else:
+                seed_parquet = traj_run_root
 
-        resolved = _resolve_scorers(scorers, seed_df["probe_family"].head(num_records).dropna().astype(str))
-        if resolved != scorers:
-            print(f"  scorers:       {', '.join(resolved)}")
-        scorers = resolved
+            seed_df, sampled, num_records, sample_pass = _choose_rows(args, seed_parquet)
+            if sampled is not None:
+                seed_dir.mkdir(parents=True, exist_ok=True)
+                sampled_path = seed_dir / f"{seed_parquet.stem}_sampled.parquet"
+                write_parquet_file(sampled, sampled_path)
+                seed_parquet = sampled_path
 
-        if args.export_builder is not None:
-            return export_evaluator_builder(
-                export_path=args.export_builder,
+            resolved = _resolve_scorers(scorers, seed_df["probe_family"].head(num_records).dropna().astype(str))
+            if resolved != scorers:
+                print(f"  scorers:       {', '.join(resolved)}")
+            scorers = resolved
+
+            if args.export_builder is not None:
+                return export_evaluator_builder(
+                    export_path=args.export_builder,
+                    models=models,
+                    trajectory_parquet=seed_parquet,
+                    judges=judges,
+                    axes=axes,
+                    scorers=scorers,
+                    skip_if_existing=not args.no_skip_existing,
+                    output_column=args.output_column,
+                    prompt_version=args.prompt_version,
+                )
+
+            _warn_on_self_judging(judges, models, traj_path, run_id)
+            builder = build_evaluator_builder(
                 models=models,
                 trajectory_parquet=seed_parquet,
                 judges=judges,
@@ -443,86 +462,74 @@ def run(args: argparse.Namespace) -> int:
                 skip_if_existing=not args.no_skip_existing,
                 output_column=args.output_column,
                 prompt_version=args.prompt_version,
+                scope_model_configs=True,
             )
+            from usersim.engine.core.backends import JobSpec, get_backend
 
-        _warn_on_self_judging(judges, models, traj_path, run_id)
-        builder = build_evaluator_builder(
-            models=models,
-            trajectory_parquet=seed_parquet,
-            judges=judges,
-            axes=axes,
-            scorers=scorers,
-            skip_if_existing=not args.no_skip_existing,
-            output_column=args.output_column,
-            prompt_version=args.prompt_version,
-            scope_model_configs=True,
-        )
-        from usersim.engine.core.backends import JobSpec, get_backend
-
-        backend = get_backend(backend_name)
-        params: dict[str, Any] = {
-            "trajectories": str(traj_path),
-            "run_id": run_id,
-            "out": str(Path(args.out).resolve()),
-            "models_path": str(models_path),
-            "dry_run": bool(args.dry_run),
-            "custom_providers": _custom_provider_dicts(models),
-            "slurm_jobs": [
-                {
-                    "num_records": num_records,
-                    "dataset_name": f"usersim-eval-{run_id}",
-                    "builder": builder.get_builder_config().to_dict(),
-                    "seed_path": str(seed_parquet.resolve()),
-                }
-            ],
-        }
-        if args.slurm_config is not None:
-            params["slurm_config"] = str(args.slurm_config.resolve())
-        if args.slurm_profile is not None:
-            params["slurm_profile"] = str(args.slurm_profile.resolve())
-        if args.slurm_cluster is not None:
-            params["slurm_cluster"] = args.slurm_cluster
-
-        def _on_eval_complete(handle, batch_manifest) -> int:
-            source = batch_manifest if batch_manifest is not None else handle.detail["runs"][0]["run_dir"]
-            return import_slurm_evaluations(
-                source,
-                trajectories=traj_path,
-                run_id=run_id,
-                out=args.out,
-                output_column=args.output_column,
-                sample_seed=_SAMPLE_SEED,
-                key_cols=_KEY_COLS,
-                sample_pass=sample_pass,
-                report_verdicts=_report_judge_verdicts,
-            )
-
-        def _eval_import_hint(handle, batch_manifest) -> str:
-            runs = handle.detail.get("runs") or ()
-            if not runs:
-                return ""
-            target = batch_manifest if batch_manifest is not None else runs[0]["run_dir"]
-            return (
-                f"\nNext step: once finished, import the Slurm evaluation output\n"
-                f"  usersim eval --run {run_id} --trajectories {traj_path} \\\n"
-                f"    --import-slurm {target} --out {args.out}"
-            )
-
-        return execute_backend_job(
-            backend,
-            JobSpec(name="eval", params=params),
-            out=args.out,
-            wait=bool(args.wait),
-            poll_interval=float(args.poll_interval),
-            batch_kind="eval",
-            batch_metadata={
+            backend = get_backend(backend_name)
+            params: dict[str, Any] = {
+                "trajectories": str(traj_path),
                 "run_id": run_id,
-                "seed_parquet": str(seed_parquet.resolve()),
-                "sample_pass": sample_pass,
-            },
-            on_complete=_on_eval_complete,
-            next_import_hint=_eval_import_hint,
-        )
+                "out": str(Path(args.out).resolve()),
+                "models_path": str(models_path),
+                "dry_run": bool(args.dry_run),
+                "custom_providers": _custom_provider_dicts(models),
+                "slurm_jobs": [
+                    {
+                        "num_records": num_records,
+                        "dataset_name": f"usersim-eval-{run_id}",
+                        "builder": builder.get_builder_config().to_dict(),
+                        "seed_path": str(seed_parquet.resolve()),
+                    }
+                ],
+            }
+            if args.slurm_config is not None:
+                params["slurm_config"] = str(args.slurm_config.resolve())
+            if args.slurm_profile is not None:
+                params["slurm_profile"] = str(args.slurm_profile.resolve())
+            if args.slurm_cluster is not None:
+                params["slurm_cluster"] = args.slurm_cluster
+
+            def _on_eval_complete(handle, batch_manifest) -> int:
+                source = batch_manifest if batch_manifest is not None else handle.detail["runs"][0]["run_dir"]
+                return import_slurm_evaluations(
+                    source,
+                    trajectories=traj_path,
+                    run_id=run_id,
+                    out=args.out,
+                    output_column=args.output_column,
+                    sample_seed=_SAMPLE_SEED,
+                    key_cols=_KEY_COLS,
+                    sample_pass=sample_pass,
+                    report_verdicts=_report_judge_verdicts,
+                )
+
+            def _eval_import_hint(handle, batch_manifest) -> str:
+                runs = handle.detail.get("runs") or ()
+                if not runs:
+                    return ""
+                target = batch_manifest if batch_manifest is not None else runs[0]["run_dir"]
+                return (
+                    f"\nNext step: once finished, import the Slurm evaluation output\n"
+                    f"  usersim eval --run {run_id} --trajectories {traj_path} \\\n"
+                    f"    --import-slurm {target} --out {args.out}"
+                )
+
+            return execute_backend_job(
+                backend,
+                JobSpec(name="eval", params=params),
+                out=args.out,
+                wait=bool(args.wait),
+                poll_interval=float(args.poll_interval),
+                batch_kind="eval",
+                batch_metadata={
+                    "run_id": run_id,
+                    "seed_parquet": str(seed_parquet.resolve()),
+                    "sample_pass": sample_pass,
+                },
+                on_complete=_on_eval_complete,
+                next_import_hint=_eval_import_hint,
+            )
 
     if (msg := warn_if_missing_api_key(models)) is not None:
         logger.warning(msg)

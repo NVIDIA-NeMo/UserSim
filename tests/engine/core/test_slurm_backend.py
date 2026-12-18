@@ -1222,3 +1222,222 @@ class TestSlurmCliWiring:
         manifest = json.loads((run_subroot(eval_out, run_id) / EVAL_STORE_MANIFEST_FILENAME).read_text())
         assert manifest["passes"][-1]["mode"] == "per_locale"
         assert manifest["passes"][-1]["n"] == 2
+
+    def test_simulate_inputs_export_builder_without_out(self, tmp_path: Path) -> None:
+        models = load_models_config(_DEFAULT_MODELS)
+        cfg = simulator_config(locale="en_US", models=models, max_turns=2, probes=["identity_disclosure"])
+        inputs_file = tmp_path / "rows.jsonl"
+        row = {
+            "trajectory_id": "stored-export-1",
+            "persona": {"first_name": "Ada", "last_name": "Lovelace"},
+            "probe_type": "identity_disclosure",
+            "theme": "__not_used__",
+            "locale": "en_US",
+            "usersim_config": cfg.model_dump(mode="json"),
+        }
+        inputs_file.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        out_yaml = tmp_path / "exported" / "inputs_builder.yaml"
+
+        rc = cli.main(
+            [
+                "simulate",
+                "--inputs",
+                str(inputs_file),
+                "--models",
+                str(_DEFAULT_MODELS),
+                "--export-builder",
+                str(out_yaml),
+            ]
+        )
+        assert rc == 0
+        assert out_yaml.is_file()
+        assert out_yaml.with_name("inputs_builder_seed.parquet").is_file()
+        reloaded = dd.DataDesignerConfigBuilder.from_config(out_yaml)
+        assert [m.alias for m in reloaded.model_configs] == [
+            "user_model",
+            "assistant_model",
+            "judge_model",
+            "summary_model",
+        ]
+
+    def test_slurm_dry_run_leaves_output_directory_untouched(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        models = load_models_config(_DEFAULT_MODELS)
+        cfg = simulator_config(locale="en_US", models=models, max_turns=2, probes=["identity_disclosure"])
+        inputs_file = tmp_path / "rows.jsonl"
+        inputs_file.write_text(
+            json.dumps(
+                {
+                    "trajectory_id": "dry-1",
+                    "persona": {"first_name": "Ada", "last_name": "Lovelace"},
+                    "probe_type": "identity_disclosure",
+                    "theme": "__not_used__",
+                    "locale": "en_US",
+                    "usersim_config": cfg.model_dump(mode="json"),
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        traj_root = tmp_path / "trajectories"
+        run_id = "1700000002"
+        write_partitioned_dataset(
+            pd.DataFrame(
+                [
+                    {
+                        "trajectory_id": "dry-eval-1",
+                        "locale": "en_US",
+                        "probe_family": "identity_disclosure",
+                        "conversation_messages": "[]",
+                    }
+                ]
+            ),
+            run_subroot(traj_root, run_id),
+        )
+
+        class _DryStub:
+            name = "slurm"
+
+            def submit(self, spec, *, credentials=None):
+                for item in spec.params["slurm_jobs"]:
+                    assert Path(item["seed_path"]).is_file()
+                return JobHandle(
+                    backend="slurm",
+                    job_id="run-dry",
+                    detail={
+                        "dry_run": True,
+                        "runs": [{"run_id": "run-dry", "num_records": 1, "plan_sha256": "a" * 64}],
+                    },
+                )
+
+            def poll(self, handle):
+                return JobStatus(state="succeeded", exit_code=0, message="dry")
+
+            def fetch(self, handle, dest):
+                return dest
+
+        monkeypatch.setattr("usersim.engine.core.backends.get_backend", lambda name: _DryStub())
+        slurm_cfg = tmp_path / "slurm.yaml"
+        slurm_cfg.write_text("deployments: []\n", encoding="utf-8")
+
+        inputs_out = tmp_path / "inputs_dry_out"
+        rc_inp = cli.main(
+            [
+                "simulate",
+                "--inputs",
+                str(inputs_file),
+                "--models",
+                str(_DEFAULT_MODELS),
+                "--backend",
+                "slurm",
+                "--slurm-config",
+                str(slurm_cfg),
+                "--out",
+                str(inputs_out),
+                "--dry-run",
+            ]
+        )
+        assert rc_inp == 0
+        assert not inputs_out.exists()
+
+        eval_out = tmp_path / "eval_dry_out"
+        rc_eval = cli.main(
+            [
+                "eval",
+                "--run",
+                run_id,
+                "--trajectories",
+                str(traj_root),
+                "--models",
+                str(_DEFAULT_MODELS),
+                "--backend",
+                "slurm",
+                "--slurm-config",
+                str(slurm_cfg),
+                "--out",
+                str(eval_out),
+                "--dry-run",
+            ]
+        )
+        assert rc_eval == 0
+        assert not eval_out.exists()
+
+    def test_fanout_slices_read_only_seed_into_out_dir(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        from usersim.engine.core import slurm as slurm_mod
+
+        ro_dir = tmp_path / "readonly_src"
+        ro_dir.mkdir()
+        seed_parquet = ro_dir / "traj.parquet"
+        pd.DataFrame(
+            [{"trajectory_id": f"r-{i}", "locale": "en_US", "probe_family": "identity_disclosure"} for i in range(4)]
+        ).to_parquet(seed_parquet, index=False)
+        ro_dir.chmod(0o555)
+        out_dir = tmp_path / "writable_out"
+        cfg_path = tmp_path / "slurm.yaml"
+        cfg_path.write_text("name: ro-seed\narray_tasks:\n  count: 2\ndeployments: []\n", encoding="utf-8")
+
+        class _FakeSlurmConfig:
+            @classmethod
+            def model_validate(cls, raw):
+                return raw
+
+        class _FakeService:
+            def __init__(self) -> None:
+                self._n = 0
+
+            def execute(self, config, *, source_root, dry_run):
+                self._n += 1
+                return SimpleNamespace(
+                    run_id=f"run-ro-{self._n}",
+                    job_id=7000 + self._n,
+                    state="submitted",
+                    plan_sha256="e" * 64,
+                    shard_count=1,
+                    batch_script=None,
+                )
+
+        monkeypatch.setattr(
+            slurm_mod,
+            "_require_slurm_modules",
+            lambda: (
+                _FakeSlurmConfig,
+                lambda **_: SimpleNamespace(profile=SimpleNamespace(workspace_root=str(tmp_path / "ws"))),
+                lambda **_: _FakeService(),
+                RuntimeError,
+            ),
+        )
+        monkeypatch.setattr(slurm_mod, "_supports_native_plugin_sharding", lambda: False)
+        monkeypatch.setattr(
+            "data_designer.config.default_model_settings.get_default_providers",
+            lambda: [SimpleNamespace(name="nvidia")],
+        )
+        try:
+            handle = SlurmBackend().submit(
+                JobSpec(
+                    name="eval",
+                    params={
+                        "out": str(out_dir),
+                        "slurm_config": str(cfg_path),
+                        "slurm_jobs": [
+                            {
+                                "num_records": 4,
+                                "seed_path": str(seed_parquet),
+                                "builder": {
+                                    "data_designer": {
+                                        "model_configs": [
+                                            {"alias": "evaluator_model", "model": "m", "provider": "nvidia"}
+                                        ],
+                                        "seed_config": {"sampling_strategy": "ordered"},
+                                        "columns": [{"name": "assistant_eval", "column_type": "trajectory-evaluator"}],
+                                    }
+                                },
+                            }
+                        ],
+                    },
+                )
+            )
+            for run in handle.detail["runs"]:
+                assert Path(run["seed_path"]).is_relative_to(out_dir / ".slurm_seeds")
+        finally:
+            ro_dir.chmod(0o755)

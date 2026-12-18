@@ -214,6 +214,46 @@ def export_simulator_builder(
     return 0
 
 
+def export_inputs_builder(
+    *,
+    export_path: Path,
+    inputs: Any,
+    models: Any,
+) -> int:
+    """Write a standalone Data Designer ``builder.yaml`` / ``builder.json`` for stored ``--inputs`` rows."""
+    from usersim.cli._inputs import _column_config
+
+    locales = sorted({str(row["usersim_config"]["locale"]) for row in inputs.rows})
+    if len(locales) != 1:
+        raise ConfigError(
+            f"--export-builder writes one locale per builder config; got {len(locales)} locales ({locales}). "
+            "Filter the stored inputs to one locale."
+        )
+    locale = locales[0]
+    out = Path(export_path).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    seed_parquet = out.with_name(f"{out.stem}_seed.parquet")
+    builder = build_inputs_builder(
+        models=models,
+        config=_column_config(inputs, locale, models),
+        rows=inputs.rows,
+        seed_parquet_path=seed_parquet,
+        scope_model_configs=True,
+    )
+    builder.write_config(out)
+    aliases = [cfg.alias for cfg in builder.model_configs]
+    print(f"wrote inputs simulator builder config to {out}")
+    print(f"  locale:        {locale}")
+    print(f"  rows:          {len(inputs.rows)}")
+    print(f"  seed parquet:  {seed_parquet}")
+    print(f"  model aliases: {', '.join(aliases)}")
+    print(
+        f"\nNext step: reference {out.name} from a Data Designer Slurm run.yaml and run\n"
+        f"  data-designer slurm execute run.yaml --dry-run"
+    )
+    return 0
+
+
 def export_evaluator_builder(
     *,
     export_path: Path,
@@ -670,11 +710,16 @@ def build_inputs_slurm_jobs(
     inputs: Any,
     models: Any,
     out: Path,
+    seed_dir: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Build per-locale serialized Data Designer builders for stored ``--inputs`` rows."""
     from usersim.cli._inputs import _column_config
 
-    seed_root = Path(out).resolve() / SLURM_SEEDS_DIR / f"inputs_{int(time.time())}_{uuid.uuid4().hex[:8]}"
+    seed_root = (
+        Path(seed_dir).resolve()
+        if seed_dir is not None
+        else Path(out).resolve() / SLURM_SEEDS_DIR / f"inputs_{int(time.time())}_{uuid.uuid4().hex[:8]}"
+    )
     seed_root.mkdir(parents=True, exist_ok=True)
     jobs: list[dict[str, Any]] = []
     for locale, group in sorted(by_locale.items()):
