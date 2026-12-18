@@ -1488,9 +1488,14 @@ class TestSlurmCliWiring:
     ) -> None:
         from usersim.cli import _pipeline
 
-        # Make en_IN.parquet available in the synthetic dataset dir so en_IN + 2 India variants share one read.
-        en_in = synthetic_persona_dataset / "datasets" / "en_IN.parquet"
-        en_in.write_bytes((synthetic_persona_dataset / "datasets" / "en_US.parquet").read_bytes())
+        # Use an isolated managed-assets root so the session-scoped synthetic_persona_dataset
+        # (which intentionally holds only en_US.parquet) is never mutated across tests.
+        local_assets = tmp_path / "managed_assets"
+        (local_assets / "datasets").mkdir(parents=True)
+        (local_assets / "datasets" / "en_IN.parquet").write_bytes(
+            (synthetic_persona_dataset / "datasets" / "en_US.parquet").read_bytes()
+        )
+        monkeypatch.setattr("data_designer.interface.data_designer.MANAGED_ASSETS_PATH", local_assets)
 
         sample_calls: list[tuple[str, int]] = []
         real_sample = _pipeline._sample_persona_rows
