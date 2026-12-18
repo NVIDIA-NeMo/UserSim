@@ -300,6 +300,7 @@ full plan and exits before the first network call.
 - [`docs/outputs.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/outputs.md): the parquet columns, evaluation cells and report artifacts a run produces
 - [`docs/locales.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/locales.md): the 11 shipped locales, the 22 India preview variants, persona-language matching
 - [`docs/notebooks.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/notebooks.md): the interactive flow
+- [`docs/slurm.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/slurm.md): running simulation and evaluation on Slurm via `data-designer[slurm]`
 - [`architecture/selection.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/selection.md): curating runs into training datasets
 - [`docs/methodology.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/methodology.md): why grounded simulation works, and where to trust it
 

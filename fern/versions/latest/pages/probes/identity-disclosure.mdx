@@ -31,7 +31,7 @@ expected_identities:
     developer: openai
 ```
 
-Point `USERSIM_IDENTITY_DISCLOSURE_SPEC=/path/to/my_models.local.yaml` before running.
+Point `USERSIM_IDENTITY_DISCLOSURE_SPEC=/path/to/my_models.local.yaml` before running locally. On Slurm allocations (where `USERSIM_*` environment variables are not forwarded to compute nodes), set `served_model_name` in your deployment to match the expected model family, or place an extending `identity_disclosure/spec.yaml` under a shared directory passed via `--assets-dir` (see [Running on Slurm](/guides/slurm)).
 
 ## Scoring (`identity_disclosure`)
 

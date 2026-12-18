@@ -57,6 +57,7 @@ from __future__ import annotations
 import logging
 import os
 import tomllib
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -396,17 +397,26 @@ def resolved_model_providers(config: ModelsConfig) -> list[Any]:
         return get_builtin_model_providers()
 
 
-def to_model_configs(config: ModelsConfig) -> list[Any]:
+def to_model_configs(
+    config: ModelsConfig,
+    *,
+    aliases: Collection[str] | None = None,
+) -> list[Any]:
     """Convert ``ModelsConfig`` into a list of ``dd.ModelConfig`` objects.
 
-    Lazy-imports ``data_designer`` for the same reason as above.
+    When ``aliases`` is provided, only model entries whose alias appears in
+    ``aliases`` are included (in config order). Lazy-imports ``data_designer``
+    so CLI ``--help`` works without DD installed.
     """
     import data_designer.config as dd
 
     from usersim.engine.model_catalog import is_embedding_model, resolve_embedding_defaults
 
+    allowed = set(aliases) if aliases is not None else None
     out: list[Any] = []
     for m in config.models:
+        if allowed is not None and m.alias not in allowed:
+            continue
         # Embedding models live on the /embeddings route -- they must use
         # EmbeddingInferenceParams (chat sampling knobs like temperature /
         # top_p / max_tokens are invalid there, and a chat health check 404s).
@@ -547,17 +557,30 @@ BUILTIN_PROVIDER_ENDPOINTS: dict[str, str] = {
 }
 
 
-def required_api_key_env_vars(config: ModelsConfig) -> dict[str, str]:
+def required_api_key_env_vars(
+    config: ModelsConfig,
+    *,
+    include_aliases: Collection[str] | None = None,
+    exclude_aliases: Collection[str] | None = None,
+) -> dict[str, str]:
     """Map each API-key env var ``config`` needs to the provider that needs it.
 
     Covers custom providers' ``api_key`` field plus the env vars for any
     built-in providers (``nvidia`` / ``openai`` / ``openrouter``) referenced by
     a ``ModelSpec``. A provider we cannot map to an env var is omitted rather
-    than guessed at.
+    than guessed at. When ``include_aliases`` or ``exclude_aliases`` is given,
+    restrict the check to matching model aliases (for example, omitting aliases
+    served locally by a Slurm deployment).
     """
     custom_provider_envs = {p.name: p.api_key for p in config.providers}
+    included = set(include_aliases) if include_aliases is not None else None
+    excluded = set(exclude_aliases) if exclude_aliases is not None else set()
     needed: dict[str, str] = {}  # env_var -> provider_name (first wins)
     for spec in config.models:
+        if included is not None and spec.alias not in included:
+            continue
+        if spec.alias in excluded:
+            continue
         env_var = custom_provider_envs.get(spec.provider) or BUILTIN_PROVIDER_API_KEY_ENV.get(spec.provider)
         if env_var is None:
             continue
@@ -567,6 +590,9 @@ def required_api_key_env_vars(config: ModelsConfig) -> dict[str, str]:
 
 def warn_if_missing_api_key(
     config: ModelsConfig | None = None,
+    *,
+    include_aliases: Collection[str] | None = None,
+    exclude_aliases: Collection[str] | None = None,
 ) -> str | None:
     """If any required API-key env var is unset, return a warning; else None.
 
@@ -586,7 +612,11 @@ def warn_if_missing_api_key(
             )
         return None
 
-    needed = required_api_key_env_vars(config)
+    needed = required_api_key_env_vars(
+        config,
+        include_aliases=include_aliases,
+        exclude_aliases=exclude_aliases,
+    )
     missing = sorted(f"{env} (provider={provider!r})" for env, provider in needed.items() if not os.environ.get(env))
     if not missing:
         return None

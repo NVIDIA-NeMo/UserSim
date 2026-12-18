@@ -155,7 +155,9 @@ class LocalBackend:
 
 
 def _builtin_backends() -> dict[str, Any]:
-    return {LocalBackend.name: LocalBackend}
+    from usersim.engine.core.slurm import SlurmBackend
+
+    return {LocalBackend.name: LocalBackend, SlurmBackend.name: SlurmBackend}
 
 
 def known_backends() -> tuple[str, ...]:

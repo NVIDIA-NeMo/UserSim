@@ -62,7 +62,8 @@ usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/traj
 | `--no-assistant-judge` | Disable the per-turn in-sim assistant quality judge (changes reactive frustration, which then reacts only to response-shape checks rather than judge verdicts) |
 | `--no-store-reasoning` | Omit `reasoning_content` from saved trajectories and downstream exports |
 | `--no-skip-existing` | Start a new run partition instead of resuming the latest run under `--out` |
-| `--backend NAME` | Route execution through a registered `usersim.backends` execution backend (default `local`) |
+| `--backend NAME` | Route execution through a built-in (`local`, `slurm`) or `usersim.backends` execution backend (default `slurm` when `--slurm-config` is set, else `local`) |
+| `--slurm-config PATH` | Portable Data Designer Slurm template (`.yaml` / `.json`); implies `--backend slurm` (see [Running on Slurm](/guides/slurm)) |
 | `--assets-dir PATH` | Pin asset resolution strictly to a custom directory for all probes in the run |
 
 ## Scaling & Resumability
@@ -72,4 +73,4 @@ NeMo User Sim is built on NeMo Data Designer's async task-queue execution engine
 - **Per-alias concurrency:** Tune `max_parallel_requests` independently on each row of your models TOML file (for example, higher concurrency against a self-hosted vLLM or NIM deployment alongside lower concurrency on a rate-limited frontier judge).
 - **Fault-tolerant resume:** Trajectories write atomically per locale under a file lock into Hive-partitioned Parquet (`run=<epoch>/locale=<X>/probe_family=<Y>/`). By default, re-running `usersim simulate` against the same `--out` directory resumes the latest run and skips rows already written.
 - **Bounded multi-turn context:** Context compression via `summary_model` condenses older long assistant replies during simulation so 6 to 12+ turn trajectories stay within token budgets while full verbatim messages are preserved on disk.
-- **Distributed execution:** User Sim ships with `--backend local` for in-process async execution, and external schedulers plug in via the `usersim.backends` entry-point group. Because User Sim runs as a native NeMo Data Designer plugin, distributed execution paths supported by Data Designer (such as Slurm and other cluster or service backends) provide a high-level route for scaling large runs beyond a single machine.
+- **Distributed execution on Slurm:** User Sim ships with built-in `--backend local` (in-process async) and `--backend slurm` (powered by Data Designer's optional `data-designer[slurm]` extension), plus `--export-builder` and `--import-slurm` for standalone Slurm workflows. See [Running on Slurm](/guides/slurm) for local vLLM serving, hosted CPU runs, and `array_tasks` horizontal sharding. External schedulers can also plug in via the `usersim.backends` entry-point group.

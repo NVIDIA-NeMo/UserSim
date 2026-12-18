@@ -94,9 +94,19 @@ dataset.
 
 ## Execution backends
 
-`simulate` routes execution through an `ExecutionBackend`, with `local`
-running in-process. `--backend` takes its choices from the registry, so an
-installed backend appears in `--help` without editing the CLI. Validation
-(model config, probe mix, asset pre-flight) happens before submission, so a
-bad configuration fails on your machine rather than after a job reaches a
-scheduler.
+`simulate` and `eval` route execution through an `ExecutionBackend`:
+
+- `local` (default): runs in-process.
+- `slurm`: submits runs through Data Designer's optional `data-designer[slurm]`
+  extension (`--slurm-config`, `--slurm-profile`, `--slurm-cluster`, `--wait`).
+  See [`docs/slurm.md`](../docs/slurm.md).
+
+Both commands also support `--export-builder` (to write a scoped standalone
+`builder.yaml` for direct `data-designer slurm` workflows) and `--import-slurm`
+(to ingest a completed Data Designer Slurm run directory or merged Parquet
+output into User Sim's Hive-partitioned store).
+
+`--backend` takes its choices from the registry, so an installed backend
+appears in `--help` without editing the CLI. Validation (model config, probe
+mix, asset pre-flight) happens before submission, so a bad configuration fails
+on your machine rather than after a job reaches a scheduler.
