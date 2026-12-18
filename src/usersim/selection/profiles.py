@@ -61,6 +61,8 @@ class SelectionProfile:
     hard (drop the row); a floor not listed there is "soft" — recorded in
     ``selection_failed_gates`` for visibility but it does not drop the row.
     Pass ``critical_axes=(ALL_FLOORS,)`` to make every floor hard.
+    ``required_axis_floors`` always requires a numeric score and hard-gates
+    missing scores as well as values below the floor.
     """
 
     name: str
@@ -78,9 +80,10 @@ class SelectionProfile:
     max_fourth_wall_triggers: int | None = None
     max_assistant_inline_failures: int | None = None
     holdout_fraction: float = 0.0
+    required_axis_floors: Mapping[str, float] = field(default_factory=dict)
 
     def is_critical(self, axis: str) -> bool:
-        return ALL_FLOORS in self.critical_axes or axis in self.critical_axes
+        return axis in self.required_axis_floors or ALL_FLOORS in self.critical_axes or axis in self.critical_axes
 
     def label(self) -> str:
         return f"{self.name}:{self.version}"
@@ -144,8 +147,12 @@ def applicable_gates(profile: SelectionProfile, eval_cell: Mapping) -> list[Axis
     ``None``) — they gate wherever the cell carries them.
     """
     gates: list[AxisGate] = []
-    for axis, floor in profile.axis_floors.items():
-        if not _axis_present(eval_cell, axis):
+    all_floors = dict(profile.axis_floors)
+    for axis, floor in profile.required_axis_floors.items():
+        all_floors[axis] = max(floor, all_floors.get(axis, floor))
+    for axis, floor in all_floors.items():
+        required = axis in profile.required_axis_floors
+        if not required and not _axis_present(eval_cell, axis):
             continue
         gates.append(
             AxisGate(

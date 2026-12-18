@@ -184,6 +184,47 @@ def _frame(rows):
 
 
 class TestBespokeGates:
+    def test_required_axis_floor_drops_below_floor_missing_and_errored_rows(self):
+        strict_axis = "custom.progress_without_pivot_rate"
+        either_axis = "custom.acceptable_direction_rate"
+        rows = []
+        for tid, strict, either in [("progress", 1, 1), ("pivot", 0, 1), ("neither", 0, 0), ("both", 0, 1)]:
+            scores = {strict_axis: {"score": strict}, either_axis: {"score": either}}
+            rows.append(_row(tid, scorers={"custom": {"scores": scores}}))
+        rows.extend(
+            [
+                _row("legacy", axes={"accuracy": 5}),
+                _row("judge_error", scorers={"custom": {"error": "invalid output"}}),
+            ]
+        )
+        df = _frame(rows)
+        permissive = dataclasses.replace(GENEROUS, required_axis_floors={either_axis: 1})
+        strict = dataclasses.replace(GENEROUS, required_axis_floors={strict_axis: 1})
+        result = select_trajectories(df, df, profile=permissive)
+        assert _ids(result.curated) == {"progress", "pivot", "both"}
+        assert result.summary.drop_reasons == {either_axis: 1, f"{either_axis}:missing_score": 2}
+        assert _ids(select_trajectories(df, df, profile=strict).curated) == {"progress"}
+
+    def test_required_floor_does_not_weaken_an_existing_floor(self):
+        profile = SelectionProfile(name="test", axis_floors={"helpfulness": 4}, required_axis_floors={"helpfulness": 2})
+        df = _frame([_row("below_profile_floor", axes={"helpfulness": 3})])
+        assert not _ids(select_trajectories(df, df, profile=profile).curated)
+
+    def test_required_axis_floor_respects_missing_eval_precedence(self):
+        row = _row("skipped_row", axes={"accuracy": 5}, skipped=True)
+        df = _frame([row])
+        with_eval_req = dataclasses.replace(GENEROUS, required_axis_floors={"custom.ok_rate": 1})
+        res_strict = select_trajectories(df, df, profile=with_eval_req)
+        assert not _ids(res_strict.curated)
+        assert res_strict.summary.drop_reasons == {"skipped": 1}
+
+        without_eval_req = dataclasses.replace(
+            GENEROUS, require_eval_present=False, required_axis_floors={"custom.ok_rate": 1}
+        )
+        res_relaxed = select_trajectories(df, df, profile=without_eval_req)
+        assert not _ids(res_relaxed.curated)
+        assert res_relaxed.summary.drop_reasons == {"custom.ok_rate:missing_score": 1}
+
     def test_min_turns_is_opt_in(self):
         df = _frame([_row("single", n_turns=1, axes={"accuracy": 5})])
         # Default min_turns=1: a one-turn conversation survives.
@@ -721,3 +762,99 @@ class TestWrite:
         root = write_curated_dataset(res.curated, tmp_path, "1700000000", drop_all, summary=res.summary)
         assert (root / MANIFEST_NAME).exists()
         assert not list(root.rglob("*.parquet"))
+
+
+class TestSelectCliRequiredAxisFloor:
+    def test_cli_require_axis_floor_dry_run_and_manifest_roundtrip(self, tmp_path, capsys):
+        from usersim.cli import main
+        from usersim.engine.core.storage import run_subroot, write_partitioned_dataset
+
+        rows = _frame(
+            [
+                _row("keep", axes={"accuracy": 5}, scorers={"custom": {"scores": {"custom.ok_rate": {"score": 1}}}}),
+                _row(
+                    "drop_low", axes={"accuracy": 5}, scorers={"custom": {"scores": {"custom.ok_rate": {"score": 0}}}}
+                ),
+                _row("drop_missing", axes={"accuracy": 5}),
+            ]
+        )
+        traj_root = tmp_path / "trajectories"
+        eval_root = tmp_path / "evaluations"
+        out_root = tmp_path / "curated"
+        write_partitioned_dataset(rows, run_subroot(traj_root, "1800000000"))
+        write_partitioned_dataset(rows, run_subroot(eval_root, "1800000000"))
+
+        rc_dry = main(
+            [
+                "select",
+                "--trajectories",
+                str(traj_root),
+                "--evaluations",
+                str(eval_root),
+                "--out",
+                str(out_root),
+                "--require-axis-floor",
+                "custom.ok_rate=1",
+                "--dry-run",
+            ]
+        )
+        assert rc_dry == 0
+        dry_out = capsys.readouterr().out
+        assert "required_axis_floors: {'custom.ok_rate': 1.0}" in dry_out
+        assert "generous-required-" in dry_out
+
+        rc = main(
+            [
+                "select",
+                "--trajectories",
+                str(traj_root),
+                "--evaluations",
+                str(eval_root),
+                "--out",
+                str(out_root),
+                "--require-axis-floor",
+                "custom.ok_rate=1",
+                "--require-axis-floor",
+                "accuracy=4",
+            ]
+        )
+        assert rc == 0
+        manifests = list(out_root.rglob(MANIFEST_NAME))
+        assert len(manifests) == 1
+        assert manifests[0].parent.name.startswith("profile=generous-required-")
+        manifest = json.loads(manifests[0].read_text())
+        assert manifest["profile"]["required_axis_floors"] == {"custom.ok_rate": 1.0, "accuracy": 4.0}
+        assert manifest["funnel"]["passed"] == 1
+        assert manifest["funnel"]["drop_reasons"] == {"custom.ok_rate": 1, "custom.ok_rate:missing_score": 1}
+
+    @pytest.mark.parametrize(
+        "bad_arg",
+        [
+            "no_equals_sign",
+            "=1",
+            "custom.ok_rate=not_a_number",
+            "custom.ok_rate=nan",
+            "custom.ok_rate=inf",
+            "custom.ok_rate=1.5",
+            "custom.ok_rate=-0.1",
+            "accuracy=0.5",
+            "accuracy=5.5",
+        ],
+    )
+    def test_cli_require_axis_floor_rejects_invalid_arguments(self, tmp_path, bad_arg: str):
+        from usersim.cli import main
+
+        with pytest.raises(SystemExit) as exc_info:
+            main(
+                [
+                    "select",
+                    "--trajectories",
+                    str(tmp_path),
+                    "--evaluations",
+                    str(tmp_path),
+                    "--require-axis-floor",
+                    bad_arg,
+                    "--dry-run",
+                ]
+            )
+        assert exc_info.value.code == 2

@@ -198,6 +198,9 @@ def evaluate_row(
         for gate in applicable_gates(profile, cell):
             score = score_from_eval_cell(cell, gate.axis)
             if score is None:
+                if gate.axis in profile.required_axis_floors:
+                    hard.append(f"{gate.axis}:missing_score")
+                    continue
                 # Missing score: only worth recording if an owning scorer
                 # erred (a not-applicable / absent scorer is silent — the
                 # generous default does not penalize it).
@@ -211,6 +214,7 @@ def evaluate_row(
                 (hard if gate.critical else soft).append(gate.axis)
         quality = _quality_score(cell, profile)
     else:
+        hard.extend(f"{axis}:missing_score" for axis in profile.required_axis_floors)
         quality = None
 
     passed = not hard
