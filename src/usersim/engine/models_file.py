@@ -57,6 +57,7 @@ from __future__ import annotations
 import logging
 import os
 import tomllib
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -396,17 +397,26 @@ def resolved_model_providers(config: ModelsConfig) -> list[Any]:
         return get_builtin_model_providers()
 
 
-def to_model_configs(config: ModelsConfig) -> list[Any]:
+def to_model_configs(
+    config: ModelsConfig,
+    *,
+    aliases: Collection[str] | None = None,
+) -> list[Any]:
     """Convert ``ModelsConfig`` into a list of ``dd.ModelConfig`` objects.
 
-    Lazy-imports ``data_designer`` for the same reason as above.
+    When ``aliases`` is provided, only model entries whose alias appears in
+    ``aliases`` are included (in config order). Lazy-imports ``data_designer``
+    so CLI ``--help`` works without DD installed.
     """
     import data_designer.config as dd
 
     from usersim.engine.model_catalog import is_embedding_model, resolve_embedding_defaults
 
+    allowed = set(aliases) if aliases is not None else None
     out: list[Any] = []
     for m in config.models:
+        if allowed is not None and m.alias not in allowed:
+            continue
         # Embedding models live on the /embeddings route -- they must use
         # EmbeddingInferenceParams (chat sampling knobs like temperature /
         # top_p / max_tokens are invalid there, and a chat health check 404s).

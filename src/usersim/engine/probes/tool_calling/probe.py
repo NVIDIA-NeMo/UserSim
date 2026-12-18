@@ -568,6 +568,7 @@ class ToolCallingProbe(ToolExecutionMixin, ToolCallingMixin, BaseProbe):
     # the ``tools`` column. The toolset is also the row's theme, so the probe
     # lists no themes and its rows' ``theme`` column holds the run's placeholder.
     seed_dataset = "toolsets_seed"
+    requires_api_response_model = True
     description = (
         "Tests the assistant's ability to invoke tools correctly in response to user "
         "requests, including argument shaping, schema validation, and recovery from "

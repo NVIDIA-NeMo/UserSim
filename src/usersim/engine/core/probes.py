@@ -392,6 +392,11 @@ class BaseProbe:
     # any model call. ``None`` reads no table.
     seed_dataset: str | None = None
 
+    # Whether this probe calls ``api_response_model`` to synthesize tool
+    # responses. A run whose mix includes no probe declaring this omits
+    # ``api_response_model`` from ``ConversationSimulatorConfig.get_model_aliases``.
+    requires_api_response_model: bool = False
+
     @classmethod
     def bank_locale(cls, locale: str, probe_dir: Path) -> str:
         """The locale whose bank in ``probe_dir`` a row in ``locale`` runs on.
@@ -1816,6 +1821,11 @@ def declared_model_aliases(cfg: Any) -> tuple[str, ...]:
     for label in run_probes(cfg):
         aliases.update(dict.fromkeys(alias for alias in resolve_probe(label).model_aliases(cfg) if alias))
     return tuple(aliases)
+
+
+def probes_require_api_response_model(cfg: Any) -> bool:
+    """Whether any probe in the run ``cfg`` describes requires ``api_response_model``."""
+    return any(getattr(resolve_probe(label), "requires_api_response_model", False) for label in run_probes(cfg))
 
 
 def resolve_probe(label: str) -> type[BaseProbe]:

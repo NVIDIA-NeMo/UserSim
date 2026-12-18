@@ -372,15 +372,11 @@ def _wire_seed_dataset(config_builder: Any, dd: Any, seed_path: Path) -> None:
 
 
 def _set_run_config(data_designer, dd) -> None:
-    """Configure the DataDesigner instance with the ``NATIVE`` Jinja2 engine.
+    """Configure the DataDesigner instance with User Sim's local run settings.
 
-    Required by :func:`_add_persona_expressions`'s ``persona_location``
-    template, which needs ``select | unique | join`` to collapse the
-    four-tuple of city/district/region/country into a single string.
-    ``NATIVE`` mode disables DD's hardened sandbox; safe here because
-    every Jinja template we render is authored by us (asset banks + this
-    module's own expression strings) — no user-supplied template ever
-    reaches DD.
+    Uses the ``NATIVE`` Jinja2 engine locally; every expression column in
+    :func:`_add_persona_expressions` stays within Data Designer's ``SECURE``
+    filter allowlist so serialized configs also run under a remote run config.
 
     Trajectory concurrency is not set here. Trajectories are coroutines
     on the engine's event loop, and how many run at once is governed by
@@ -460,6 +456,71 @@ def simulator_config(
     )
 
 
+def build_simulator_builder(
+    *,
+    locale: str,
+    models: ModelsConfig,
+    assets_dir: Path | None = None,
+    max_turns: int = 5,
+    max_assistant_attempts: int = 1,
+    assistant_judge: bool = True,
+    store_reasoning: bool = True,
+    probe_mix: dict[str, float] | None = None,
+    seed_dataset_path: Path | None = None,
+    match_persona_language: bool = False,
+    verbosity: int = 1,
+    random_seed: int | None = None,
+    probe_options: Mapping[str, Mapping[str, Any]] | None = None,
+    scope_model_configs: bool = True,
+):
+    """Build a standalone ``DataDesignerConfigBuilder`` for the simulator.
+
+    Returns ``(config_builder, seed_path)`` without constructing a live
+    ``DataDesigner`` instance, suitable for writing ``builder.yaml`` or
+    handing off to ``data-designer[slurm]``. When ``scope_model_configs`` is
+    True, only the aliases this simulator configuration uses are included in
+    ``model_configs``, keeping unrelated aliases out of remote submissions.
+    """
+    import data_designer.config as dd
+
+    from usersim.engine.config import simulator_model_aliases
+
+    probe_mix = probe_mix or DEFAULT_PROBE_MIX
+    unknown = [key for key in probe_mix if key not in set(known_probes())]
+    if unknown:
+        raise ConfigError(f"Unknown probe_type(s) in probe_mix: {unknown}. Registered: {sorted(known_probes())}.")
+    seed_path = resolve_seed_dataset_for_mix(probe_mix, assets_dir, seed_dataset_path)
+    sim_cfg = simulator_config(
+        locale=locale,
+        models=models,
+        assets_dir=assets_dir,
+        max_turns=max_turns,
+        max_assistant_attempts=max_assistant_attempts,
+        assistant_judge=assistant_judge,
+        store_reasoning=store_reasoning,
+        verbosity=verbosity,
+        random_seed=random_seed,
+        probe_options=probe_options,
+        probes=list(probe_mix),
+        seed_dataset_columns=seed_dataset_columns(seed_path) if seed_path is not None else (),
+    )
+    aliases = simulator_model_aliases(sim_cfg, models.aliases()) if scope_model_configs else None
+    model_configs = to_model_configs(models) if aliases is None else to_model_configs(models, aliases=aliases)
+    config_builder = dd.DataDesignerConfigBuilder(model_configs=model_configs)
+    _add_episode_input_columns(
+        config_builder,
+        dd,
+        locale=locale,
+        assets_dir=assets_dir,
+        probe_mix=probe_mix,
+        seed_dataset_path=seed_dataset_path,
+        match_persona_language=match_persona_language,
+        drop_persona=True,
+    )
+    config_builder.add_column(sim_cfg)
+    return config_builder, seed_path
+
+
 def build_simulator_config_builder(
     *,
     locale: str,
@@ -486,38 +547,24 @@ def build_simulator_config_builder(
     import data_designer.config as dd
     from data_designer.interface import DataDesigner
 
-    probe_mix = probe_mix or DEFAULT_PROBE_MIX
-
     dd_kwargs = to_data_designer_kwargs(models)
     data_designer = DataDesigner(**dd_kwargs)
     _set_run_config(data_designer, dd)
-    config_builder = dd.DataDesignerConfigBuilder(model_configs=to_model_configs(models))
-    seed_path = _add_episode_input_columns(
-        config_builder,
-        dd,
+    config_builder, _ = build_simulator_builder(
         locale=locale,
+        models=models,
         assets_dir=assets_dir,
+        max_turns=max_turns,
+        max_assistant_attempts=max_assistant_attempts,
+        assistant_judge=assistant_judge,
+        store_reasoning=store_reasoning,
         probe_mix=probe_mix,
         seed_dataset_path=seed_dataset_path,
         match_persona_language=match_persona_language,
-        drop_persona=True,
-    )
-
-    config_builder.add_column(
-        simulator_config(
-            locale=locale,
-            models=models,
-            assets_dir=assets_dir,
-            max_turns=max_turns,
-            max_assistant_attempts=max_assistant_attempts,
-            assistant_judge=assistant_judge,
-            store_reasoning=store_reasoning,
-            verbosity=verbosity,
-            random_seed=random_seed,
-            probe_options=probe_options,
-            probes=list(probe_mix),
-            seed_dataset_columns=seed_dataset_columns(seed_path) if seed_path is not None else (),
-        )
+        verbosity=verbosity,
+        random_seed=random_seed,
+        probe_options=probe_options,
+        scope_model_configs=False,
     )
 
     return data_designer, config_builder
@@ -653,6 +700,61 @@ def materialize_episode_inputs(
     return rows
 
 
+def build_inputs_builder(
+    *,
+    models: ModelsConfig,
+    config: Any,
+    rows: list[dict[str, Any]],
+    seed_parquet_path: Path | None = None,
+    scope_model_configs: bool = True,
+):
+    """Build a standalone ``DataDesignerConfigBuilder`` for stored episode rows.
+
+    When ``seed_parquet_path`` is provided, writes the prepared seed table to
+    that path and attaches a serializable ``LocalFileSeedSource`` (required for
+    ``write_config`` and Data Designer Slurm). Otherwise uses an in-memory
+    ``DataFrameSeedSource``.
+    """
+    import data_designer.config as dd
+    import pandas as pd
+
+    from usersim.engine.config import simulator_model_aliases
+    from usersim.engine.core.episode_input import EPISODE_INPUT_COLUMN
+    from usersim.engine.core.storage import write_parquet_file
+
+    def _text(value: Any) -> str:
+        return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+    seed = pd.DataFrame(
+        [
+            {
+                config.persona_column: _text(row[config.persona_column]),
+                config.probe_type_column: str(row[config.probe_type_column]),
+                config.theme_column: _text(row.get(config.theme_column, "")),
+                EPISODE_INPUT_COLUMN: json.dumps(
+                    {key: value for key, value in row.items() if key != "usersim_config"}, ensure_ascii=False
+                ),
+            }
+            for row in rows
+        ]
+    )
+    aliases = simulator_model_aliases(config, models.aliases()) if scope_model_configs else None
+    model_configs = to_model_configs(models) if aliases is None else to_model_configs(models, aliases=aliases)
+    config_builder = dd.DataDesignerConfigBuilder(model_configs=model_configs)
+    if seed_parquet_path is not None:
+        resolved_seed = Path(seed_parquet_path).resolve()
+        resolved_seed.parent.mkdir(parents=True, exist_ok=True)
+        write_parquet_file(seed, resolved_seed)
+        config_builder.with_seed_dataset(
+            dd.LocalFileSeedSource(path=str(resolved_seed)),
+            sampling_strategy=dd.SamplingStrategy.ORDERED,
+        )
+    else:
+        config_builder.with_seed_dataset(dd.DataFrameSeedSource(df=seed))
+    config_builder.add_column(config)
+    return config_builder
+
+
 def build_inputs_config_builder(
     *,
     models: ModelsConfig,
@@ -671,33 +773,65 @@ def build_inputs_config_builder(
     :func:`build_simulator_config_builder`.
     """
     import data_designer.config as dd
-    import pandas as pd
     from data_designer.interface import DataDesigner
 
-    from usersim.engine.core.episode_input import EPISODE_INPUT_COLUMN
-
-    def _text(value: Any) -> str:
-        return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-
-    seed = pd.DataFrame(
-        [
-            {
-                config.persona_column: _text(row[config.persona_column]),
-                config.probe_type_column: str(row[config.probe_type_column]),
-                config.theme_column: _text(row.get(config.theme_column, "")),
-                EPISODE_INPUT_COLUMN: json.dumps(
-                    {key: value for key, value in row.items() if key != "usersim_config"}, ensure_ascii=False
-                ),
-            }
-            for row in rows
-        ]
-    )
     data_designer = DataDesigner(**to_data_designer_kwargs(models))
     _set_run_config(data_designer, dd)
-    config_builder = dd.DataDesignerConfigBuilder(model_configs=to_model_configs(models))
-    config_builder.with_seed_dataset(dd.DataFrameSeedSource(df=seed))
-    config_builder.add_column(config)
+    config_builder = build_inputs_builder(
+        models=models,
+        config=config,
+        rows=rows,
+        scope_model_configs=False,
+    )
     return data_designer, config_builder
+
+
+def build_evaluator_builder(
+    *,
+    models: ModelsConfig,
+    trajectory_parquet: Path,
+    judges: list[dict[str, Any]] | None = None,
+    axes: list[str] | None = None,
+    scorers: list[str] | None = None,
+    skip_if_existing: bool = True,
+    output_column: str = "assistant_eval",
+    prompt_version: str = EVAL_PROMPT_VERSION,
+    scope_model_configs: bool = True,
+):
+    """Build a standalone ``DataDesignerConfigBuilder`` for the trajectory evaluator.
+
+    Suitable for exporting ``builder.yaml`` or submitting to Data Designer Slurm.
+    When ``scope_model_configs`` is True, includes only the judge aliases declared
+    on the evaluator column.
+    """
+    if judges is None:
+        judges = [{"alias": "evaluator_model"}]
+    import data_designer.config as dd
+
+    from usersim.engine.evaluator.config import (
+        JudgeSpecConfig,
+        TrajectoryEvaluatorConfig,
+    )
+
+    judge_specs = [JudgeSpecConfig(**j) for j in judges]
+    eval_cfg = TrajectoryEvaluatorConfig(
+        name=output_column,
+        judges=judge_specs,
+        axes=axes,
+        scorers=scorers or [],
+        skip_if_existing=skip_if_existing,
+        prompt_version=prompt_version,
+    )
+    aliases = eval_cfg.get_model_aliases() if scope_model_configs else None
+    model_configs = to_model_configs(models) if aliases is None else to_model_configs(models, aliases=aliases)
+    config_builder = dd.DataDesignerConfigBuilder(model_configs=model_configs)
+    config_builder.with_seed_dataset(
+        dd.LocalFileSeedSource(path=str(Path(trajectory_parquet).resolve())),
+        sampling_strategy=dd.SamplingStrategy.ORDERED,
+    )
+    _warn_on_undispatched_scorers(scorers or [])
+    config_builder.add_column(eval_cfg)
+    return config_builder
 
 
 def build_evaluator_config_builder(

@@ -5,13 +5,18 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Collection, Literal
 
 from data_designer.config.base import SingleColumnConfig
 from pydantic import Field, field_validator, model_validator
 
 from usersim.engine.core.columns import CORE_RESULT_COLUMNS
-from usersim.engine.core.probes import declared_output_columns, run_probes
+from usersim.engine.core.probes import (
+    declared_model_aliases,
+    declared_output_columns,
+    probes_require_api_response_model,
+    run_probes,
+)
 
 MODEL_USER = "user_model"
 MODEL_ASSISTANT = "assistant_model"
@@ -37,6 +42,28 @@ REQUIRED_MODEL_ALIASES = [
     MODEL_API_RESPONSE,
     MODEL_JUDGE,
 ]
+
+
+def simulator_model_aliases(
+    config: ConversationSimulatorConfig,
+    available_aliases: Collection[str],
+) -> tuple[str, ...]:
+    """The aliases from ``available_aliases`` that a simulator run with ``config`` uses.
+
+    Includes every required alias from :meth:`ConversationSimulatorConfig.get_model_aliases`,
+    plus ``summary_model`` and each probe's ``model_aliases`` when declared in
+    ``available_aliases``. Scoping serialized Data Designer configs to this set
+    keeps unrelated aliases (such as ``evaluator_model`` or asset-generation
+    models) out of remote submissions.
+    """
+    available = set(available_aliases)
+    ordered: dict[str, None] = dict.fromkeys(config.get_model_aliases())
+    if MODEL_SUMMARY in available:
+        ordered[MODEL_SUMMARY] = None
+    for alias in declared_model_aliases(config):
+        if alias in available:
+            ordered[alias] = None
+    return tuple(ordered)
 
 
 class ConversationSimulatorConfig(SingleColumnConfig):
@@ -173,18 +200,20 @@ class ConversationSimulatorConfig(SingleColumnConfig):
     def get_model_aliases(self) -> list[str]:
         """The aliases a run cannot start without.
 
-        A conversation needs all four: the simulated user, the assistant
-        under test, tool-call responses, and the in-sim judge. Declaring
-        them here means an unreachable endpoint or a typo surfaces in the
-        startup health check rather than partway through a paid run.
+        Every conversation needs ``user_model``, ``assistant_model`` and
+        ``judge_model``. ``api_response_model`` is included when a probe in the
+        run's mix (or any registered probe when ``probes`` is empty) declares
+        ``requires_api_response_model = True``. Declaring them here means an
+        unreachable endpoint or a typo surfaces in startup validation rather
+        than partway through a run.
 
-        ``summary_model`` and the aliases probes name in ``model_aliases``
-        are left out on purpose. They are optional at run time -- summaries
-        fall back to the user model, and each probe handles a missing alias
-        of its own -- and the health check treats every alias it is given as
-        required.
+        ``summary_model`` and the optional aliases probes name in
+        ``model_aliases`` are left out on purpose. Summaries fall back to the
+        user model, and each probe handles a missing alias of its own.
         """
-        return list(REQUIRED_MODEL_ALIASES)
+        if probes_require_api_response_model(self):
+            return list(REQUIRED_MODEL_ALIASES)
+        return [MODEL_USER, MODEL_ASSISTANT, MODEL_JUDGE]
 
     @field_validator("probe_options")
     @classmethod
