@@ -123,6 +123,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
             "the stored id is kept as input_id, which pairs two runs."
         ),
     )
+    src.add_argument(
+        "--import-slurm",
+        type=Path,
+        help=(
+            "Import a completed Data Designer Slurm run directory, merge-output "
+            "directory, or Parquet file into User Sim's partitioned trajectory "
+            "store at --out."
+        ),
+    )
 
     p.add_argument(
         "--num-rows",
@@ -133,10 +142,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p.add_argument(
         "--out",
         type=Path,
-        required=True,
+        default=None,
         help=(
             "Output trajectory dataset root. Becomes a Hive-partitioned "
-            "directory tree: <out>/locale=X/probe_family=Y/part-N.parquet."
+            "directory tree: <out>/run=<id>/locale=X/probe_family=Y/part-N.parquet. "
+            "Required unless --export-builder is set."
         ),
     )
     p.add_argument(
@@ -281,14 +291,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     # Choices come from the registry rather than a literal list, so an
     # installed backend is offered in --help without editing this file.
-    from usersim.engine.core.backends import known_backends
+    from usersim.cli._slurm import add_slurm_arguments
 
-    p.add_argument(
-        "--backend",
-        choices=known_backends(),
-        default="local",
-        help="Where the run executes (default: local, in this process).",
-    )
+    add_slurm_arguments(p, include_backend=True, include_import=False)
     p.set_defaults(
         func=run,
         _stored_row_flag_defaults={dest: p.get_default(dest) for dest in _STORED_ROW_FLAGS},
@@ -394,6 +399,59 @@ def run(args: argparse.Namespace) -> int:
     # Refused here, before anything runs, rather than at the first locale.
     replay_reasoning = assistant_replays_reasoning(models, store_reasoning=not args.no_store_reasoning)
 
+    if args.import_slurm is not None:
+        if args.out is None:
+            raise SystemExit("--import-slurm requires --out")
+        from usersim.cli._slurm import import_slurm_inputs, import_slurm_trajectories
+        from usersim.engine.core.slurm import read_slurm_batch
+
+        import_path = args.import_slurm
+        batch_kind = (
+            read_slurm_batch(import_path).get("kind")
+            if import_path.is_file() and import_path.suffix == ".json"
+            else None
+        )
+        if batch_kind == "simulate-inputs":
+            run_id, written, manifest_path_written = import_slurm_inputs(
+                import_path,
+                out=args.out,
+                models=models,
+                models_path=models_path,
+                skip_existing=None if not args.no_skip_existing else False,
+            )
+        else:
+            is_batch = import_path.is_file() and import_path.suffix == ".json"
+            run_id, written, manifest_path_written = import_slurm_trajectories(
+                [import_path],
+                out=args.out,
+                models=models,
+                models_path=models_path,
+                probe_mix=None,
+                assets_dir=args.assets_dir.resolve() if args.assets_dir is not None else None,
+                seed_dataset_path=args.seed_dataset_path,
+                max_turns=None if is_batch else args.max_turns,
+                max_assistant_attempts=None if is_batch else args.max_assistant_attempts,
+                assistant_judge=None if is_batch else args.assistant_judge,
+                store_reasoning=None if is_batch else (not args.no_store_reasoning),
+                random_seed=args.random_seed,
+                probe_options=_parse_probe_options(args.probe_option),
+                skip_existing=not args.no_skip_existing,
+            )
+        if not written:
+            print("no new trajectories imported")
+            return 0
+        print(f"imported {written} trajectories into run={run_id} under {args.out}")
+        if manifest_path_written is not None:
+            print(f"  manifest:      {manifest_path_written}")
+        print(
+            f"\nNext step: score them\n  usersim eval --run {run_id} \\\n"
+            f"    --trajectories {args.out} --out output/evaluations --scorers auto"
+        )
+        return 0
+
+    if args.out is None and args.export_builder is None:
+        raise SystemExit("--out is required (unless --export-builder is set)")
+
     if args.inputs is not None:
         return _run_inputs(args, models, models_path)
 
@@ -406,13 +464,34 @@ def run(args: argparse.Namespace) -> int:
     # silent fall-through; otherwise each probe reads its own assets.
     if args.assets_dir is not None:
         args.assets_dir = args.assets_dir.resolve()
+    if args.export_builder is not None:
+        run_locales = _locales_from_panel(args.panel) if args.panel else list(args.locale or [])
+        verify_probe_assets(probe_mix, run_locales, args.assets_dir)
+        from usersim.cli._slurm import export_simulator_builder
+
+        return export_simulator_builder(
+            export_path=args.export_builder,
+            locales=run_locales,
+            models=models,
+            probe_mix=probe_mix,
+            assets_dir=args.assets_dir,
+            seed_dataset_path=args.seed_dataset_path,
+            match_persona_language=args.match_persona_language,
+            max_turns=args.max_turns,
+            max_assistant_attempts=args.max_assistant_attempts,
+            assistant_judge=args.assistant_judge,
+            store_reasoning=not args.no_store_reasoning,
+            random_seed=args.random_seed,
+            probe_options=probe_options,
+        )
     if args.locale and args.num_rows is None:
         raise SystemExit("--locale requires --num-rows")
 
     if args.materialize_inputs:
         return _materialize_inputs(args, models, probe_mix, probe_options)
 
-    if args.dry_run:
+    backend_name = getattr(args, "backend", "local")
+    if args.dry_run and backend_name != "slurm":
         run_locales = (
             _locales_from_panel(args.panel) if args.panel and Path(args.panel).is_file() else list(args.locale or [])
         )
@@ -486,28 +565,137 @@ def run(args: argparse.Namespace) -> int:
     # that has to rebuild it elsewhere.
     params = {k: (str(v) if isinstance(v, Path) else v) for k, v in call_kwargs.items() if k != "models"}
     params["models_path"] = str(models_path)
+    params["dry_run"] = bool(args.dry_run)
+    if getattr(args, "slurm_config", None) is not None:
+        params["slurm_config"] = str(args.slurm_config.resolve())
+    if getattr(args, "slurm_profile", None) is not None:
+        params["slurm_profile"] = str(args.slurm_profile.resolve())
+    if getattr(args, "slurm_cluster", None) is not None:
+        params["slurm_cluster"] = args.slurm_cluster
+
+    if backend_name == "slurm":
+        from usersim.cli._slurm import _custom_provider_dicts, build_simulate_slurm_jobs
+
+        run_locales = _locales_from_panel(args.panel) if args.panel else list(args.locale or [])
+        verify_probe_assets(probe_mix, run_locales, args.assets_dir)
+        row_counts = {
+            locale: (_count_rows_for_locale(args.panel, locale) if args.panel else int(args.num_rows))
+            for locale in run_locales
+        }
+        params["slurm_jobs"] = build_simulate_slurm_jobs(
+            locales=run_locales,
+            row_counts=row_counts,
+            models=models,
+            probe_mix=probe_mix,
+            assets_dir=args.assets_dir,
+            seed_dataset_path=args.seed_dataset_path,
+            match_persona_language=args.match_persona_language,
+            max_turns=args.max_turns,
+            max_assistant_attempts=args.max_assistant_attempts,
+            assistant_judge=args.assistant_judge,
+            store_reasoning=not args.no_store_reasoning,
+            random_seed=args.random_seed,
+            probe_options=probe_options,
+        )
+        params["custom_providers"] = _custom_provider_dicts(models)
 
     # Execution goes through the backend so the local path is the same code
     # a contributed backend replaces, rather than a special case it has to
     # reimplement. Everything above this point is validation and stays here:
     # a bad config must fail the same way regardless of where the run lands.
+    from usersim.cli._slurm import execute_backend_job, import_slurm_trajectories
     from usersim.engine.core.backends import JobSpec, get_backend
 
-    backend = get_backend(getattr(args, "backend", "local"))
-    handle = backend.submit(
+    backend = get_backend(backend_name)
+
+    def _on_slurm_complete(handle, batch_manifest) -> int:
+        sources: list[str | Path] = (
+            [batch_manifest]
+            if batch_manifest is not None
+            else [item["run_dir"] for item in handle.detail.get("runs") or ()]
+        )
+        requested: Counter[str] = Counter()
+        for item in handle.detail.get("runs") or ():
+            if item.get("locale"):
+                requested[str(item["locale"])] += int(item["num_records"])
+        run_id, written, manifest_written = import_slurm_trajectories(
+            sources,
+            out=args.out,
+            models=models,
+            models_path=models_path,
+            probe_mix=probe_mix,
+            assets_dir=args.assets_dir,
+            seed_dataset_path=args.seed_dataset_path,
+            max_turns=args.max_turns,
+            max_assistant_attempts=args.max_assistant_attempts,
+            assistant_judge=args.assistant_judge,
+            store_reasoning=not args.no_store_reasoning,
+            random_seed=args.random_seed,
+            probe_options=probe_options,
+            skip_existing=not args.no_skip_existing,
+            panel_path=Path(args.panel) if args.panel else None,
+            trajectories_requested=dict(requested) or None,
+            source_invocation=f"data_designer_slurm:{handle.job_id}",
+        )
+        if not written:
+            print("no new trajectories generated")
+            return 0
+        print(f"imported {written} trajectories into run={run_id} under {args.out}")
+        if manifest_written is not None:
+            print(f"  manifest:      {manifest_written}")
+        print(
+            f"\nNext step: score them\n  usersim eval --run {run_id} \\\n"
+            f"    --trajectories {args.out} --out output/evaluations --scorers auto"
+        )
+        return 0
+
+    def _import_hint(handle, batch_manifest) -> str:
+        runs = handle.detail.get("runs") or ()
+        if not runs:
+            return ""
+        target = batch_manifest if batch_manifest is not None else runs[0]["run_dir"]
+        return (
+            f"\nNext step: once finished, import the Slurm output into User Sim\n"
+            f"  usersim simulate --import-slurm {target} \\\n"
+            f"    --models {models_path} --out {args.out}"
+        )
+
+    batch_metadata: dict[str, Any] | None = None
+    if backend_name == "slurm":
+        run_locales = _locales_from_panel(args.panel) if args.panel else list(args.locale or [])
+        requested_map = {
+            locale: (_count_rows_for_locale(args.panel, locale) if args.panel else int(args.num_rows))
+            for locale in run_locales
+        }
+        batch_metadata = {
+            "probe_mix": probe_mix,
+            "max_turns": args.max_turns,
+            "max_assistant_attempts": args.max_assistant_attempts,
+            "assistant_judge": args.assistant_judge,
+            "store_reasoning": not args.no_store_reasoning,
+            "random_seed": args.random_seed,
+            "probe_options": probe_options,
+            "assets_dir": str(args.assets_dir) if args.assets_dir is not None else None,
+            "seed_dataset_path": str(args.seed_dataset_path.resolve()) if args.seed_dataset_path is not None else None,
+            "panel_path": str(Path(args.panel).resolve()) if args.panel else None,
+            "trajectories_requested": requested_map,
+        }
+
+    return execute_backend_job(
+        backend,
         JobSpec(
             name="simulate",
             params=params,
             callable_=lambda: _simulate_to_parquet(**call_kwargs),
         ),
+        out=args.out,
+        wait=bool(getattr(args, "wait", False)),
+        poll_interval=float(getattr(args, "poll_interval", 15.0)),
+        batch_kind="simulate" if backend_name == "slurm" else None,
+        batch_metadata=batch_metadata,
+        on_complete=_on_slurm_complete if backend_name == "slurm" else None,
+        next_import_hint=_import_hint if backend_name == "slurm" else None,
     )
-    status = backend.poll(handle)
-    if status.error is not None:
-        raise status.error
-    if status.state == "failed" and status.exit_code is None:
-        logger.error("simulate failed on backend %r: %s", backend.name, status.message)
-        return 1
-    return status.exit_code or 0
 
 
 def _materialize_inputs(args, models, probe_mix: dict[str, float], probe_options: dict[str, dict[str, Any]]) -> int:
@@ -599,11 +787,99 @@ def _run_inputs(args: argparse.Namespace, models, models_path: Path) -> int:
     else:
         print("  run_id:        new, assigned when the first rows are saved")
     print(f"  output:        {args.out}")
-    if args.dry_run:
+    backend_name = getattr(args, "backend", "local")
+    if args.dry_run and backend_name != "slurm":
         return 0
 
     if (msg := warn_if_missing_api_key(models)) is not None:
         logger.warning(msg)
+
+    if backend_name == "slurm":
+        from usersim.cli._inputs import replay_trajectory_id
+        from usersim.cli._slurm import (
+            _custom_provider_dicts,
+            build_inputs_slurm_jobs,
+            execute_backend_job,
+            import_slurm_inputs,
+        )
+        from usersim.engine.core.backends import JobSpec, get_backend
+
+        if not plan.pending:
+            print("no new trajectories generated")
+            return 0
+
+        stored = {row["trajectory_id"]: (row, replay_trajectory_id(row, plan.fingerprint)) for row in inputs.rows}
+        by_locale: dict[str, dict[str, tuple[dict[str, Any], str]]] = {}
+        for input_id in sorted(plan.pending):
+            row, new_id = stored[input_id]
+            by_locale.setdefault(row["usersim_config"]["locale"], {})[input_id] = (row, new_id)
+
+        params: dict[str, Any] = {
+            "inputs": str(Path(args.inputs).resolve()),
+            "out": str(Path(args.out).resolve()),
+            "models_path": str(models_path),
+            "assets_dir": str(inputs.assets_dir) if inputs.assets_dir is not None else None,
+            "skip_existing": not args.no_skip_existing,
+            "dry_run": bool(args.dry_run),
+            "custom_providers": _custom_provider_dicts(models),
+            "slurm_jobs": build_inputs_slurm_jobs(by_locale=by_locale, inputs=inputs, models=models, out=args.out),
+        }
+        if getattr(args, "slurm_config", None) is not None:
+            params["slurm_config"] = str(args.slurm_config.resolve())
+        if getattr(args, "slurm_profile", None) is not None:
+            params["slurm_profile"] = str(args.slurm_profile.resolve())
+        if getattr(args, "slurm_cluster", None) is not None:
+            params["slurm_cluster"] = args.slurm_cluster
+
+        backend = get_backend(backend_name)
+        batch_metadata = {
+            "inputs_source": str(Path(args.inputs).resolve()),
+            "assets_dir": str(inputs.assets_dir) if inputs.assets_dir is not None else None,
+            "skip_existing": not args.no_skip_existing,
+        }
+
+        def _on_inputs_complete(handle, batch_manifest) -> int:
+            source = batch_manifest if batch_manifest is not None else handle.detail["runs"][0]["run_dir"]
+            run_id, written, manifest_written = import_slurm_inputs(
+                source,
+                out=args.out,
+                models=models,
+                models_path=models_path,
+                inputs=inputs,
+                skip_existing=not args.no_skip_existing,
+                source_invocation=f"data_designer_slurm:{handle.job_id}",
+            )
+            if not written:
+                print("no new trajectories generated")
+                return 0
+            print(f"wrote {written} new trajectories to run={run_id} under {args.out}")
+            if manifest_written is not None:
+                print(f"  manifest:      {manifest_written}")
+            print(
+                f"\nNext step: score them\n  usersim eval --run {run_id} \\\n"
+                f"    --trajectories {args.out} --out output/evaluations"
+            )
+            return 0
+
+        def _inputs_import_hint(handle, batch_manifest) -> str:
+            target = batch_manifest if batch_manifest is not None else handle.detail["runs"][0]["run_dir"]
+            return (
+                f"\nNext step: once finished, import the Slurm output into User Sim\n"
+                f"  usersim simulate --import-slurm {target} \\\n"
+                f"    --models {models_path} --out {args.out}"
+            )
+
+        return execute_backend_job(
+            backend,
+            JobSpec(name="simulate-inputs", params=params),
+            out=args.out,
+            wait=bool(getattr(args, "wait", False)),
+            poll_interval=float(getattr(args, "poll_interval", 15.0)),
+            batch_kind="simulate-inputs",
+            batch_metadata=batch_metadata,
+            on_complete=_on_inputs_complete,
+            next_import_hint=_inputs_import_hint,
+        )
 
     def job() -> int:
         try:
@@ -631,7 +907,7 @@ def _run_inputs(args: argparse.Namespace, models, models_path: Path) -> int:
 
     from usersim.engine.core.backends import JobSpec, get_backend
 
-    backend = get_backend(getattr(args, "backend", "local"))
+    backend = get_backend(backend_name)
     params = {
         "inputs": str(args.inputs),
         "out": str(args.out),
