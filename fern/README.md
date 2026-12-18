@@ -58,6 +58,8 @@ fern/
 ├── scripts/
 │   ├── build-natural-earth-globe.py # Writes the globe's country shapes from Natural Earth
 │   ├── check-internal-links.py      # Route and anchor validator
+│   ├── fern-published-branch.py     # Syncs authoring content into docs-website while preserving releases
+│   ├── fern-release-version.py      # Freezes and validates versioned release snapshots
 │   └── serve-local-docs-preview.py  # Local NVIDIA-style fallback preview server
 ├── styles/
 │   └── local-preview.css      # Local fallback theme CSS (not referenced in docs.yml)
