@@ -631,6 +631,38 @@ def _add_episode_input_columns(
     return seed_path
 
 
+def _sample_persona_rows(
+    *,
+    persona_locale: str,
+    conversation_locale: str,
+    num_rows: int,
+    models: ModelsConfig,
+    match_persona_language: bool = False,
+):
+    """Sample ``num_rows`` persona + expression rows once for a ``(persona_locale, filter)`` group."""
+    import data_designer.config as dd
+    from data_designer.interface import DataDesigner
+
+    designer = DataDesigner(**to_data_designer_kwargs(models))
+    _set_run_config(designer, dd)
+    builder = dd.DataDesignerConfigBuilder()
+    builder.add_column(
+        dd.SamplerColumnConfig(
+            name="persona",
+            drop=False,
+            sampler_type=dd.SamplerType.PERSON,
+            params=persona_sampler_params(
+                dd,
+                persona_locale,
+                conversation_locale,
+                match_language=match_persona_language,
+            ),
+        )
+    )
+    _add_persona_expressions(builder, dd, persona_locale)
+    return designer.preview(builder, num_records=num_rows).dataset
+
+
 def materialize_episode_inputs(
     *,
     locale: str,
@@ -646,9 +678,17 @@ def materialize_episode_inputs(
     assistant_judge: bool = True,
     store_reasoning: bool = True,
     probe_options: Mapping[str, Mapping[str, Any]] | None = None,
+    sampled_personas: Any = None,
 ) -> list[dict[str, Any]]:
-    """Materialize fully resolved simulator rows without model calls."""
+    """Materialize fully resolved simulator rows without model calls.
+
+    When ``sampled_personas`` is provided (a DataFrame holding ``persona`` and
+    projected ``persona_*`` columns from :func:`_sample_persona_rows`), skips
+    re-opening the persona Parquet dataset and samples only probe, theme, and
+    optional seed-table columns before constructing each episode.
+    """
     import data_designer.config as dd
+    import pandas as pd
     from data_designer.interface import DataDesigner
 
     from usersim.engine.core.episode_input import construct_probe_episode
@@ -656,16 +696,48 @@ def materialize_episode_inputs(
     designer = DataDesigner(**to_data_designer_kwargs(models))
     _set_run_config(designer, dd)
     builder = dd.DataDesignerConfigBuilder()
-    seed_path = _add_episode_input_columns(
-        builder,
-        dd,
-        locale=locale,
-        assets_dir=assets_dir,
-        probe_mix=probe_mix,
-        seed_dataset_path=seed_dataset_path,
-        match_persona_language=match_persona_language,
-        drop_persona=False,
-    )
+    if sampled_personas is None:
+        seed_path = _add_episode_input_columns(
+            builder,
+            dd,
+            locale=locale,
+            assets_dir=assets_dir,
+            probe_mix=probe_mix,
+            seed_dataset_path=seed_dataset_path,
+            match_persona_language=match_persona_language,
+            drop_persona=False,
+        )
+        sampled = designer.preview(builder, num_records=num_rows).dataset
+    else:
+        unknown = [key for key in probe_mix if key not in set(known_probes())]
+        if unknown:
+            raise ConfigError(f"Unknown probe_type(s) in probe_mix: {unknown}. Registered: {sorted(known_probes())}.")
+        seed_path = resolve_seed_dataset_for_mix(probe_mix, assets_dir, seed_dataset_path)
+        builder.add_column(
+            dd.SamplerColumnConfig(
+                name="probe_type",
+                sampler_type=dd.SamplerType.CATEGORY,
+                params=dd.CategorySamplerParams(values=list(probe_mix), weights=list(probe_mix.values())),
+            )
+        )
+        themes = {probe: _probe_themes(probe, locale, assets_dir) for probe in probe_mix}
+        if seed_path is not None:
+            _wire_seed_dataset(builder, dd, seed_path)
+        builder.add_column(
+            dd.SamplerColumnConfig(
+                name="theme",
+                sampler_type=dd.SamplerType.SUBCATEGORY,
+                params=dd.SubcategorySamplerParams(category="probe_type", values=themes),
+            )
+        )
+        probe_sampled = designer.preview(builder, num_records=num_rows).dataset
+        if probe_sampled is None:
+            sampled = None
+        else:
+            sampled = pd.concat(
+                [sampled_personas.reset_index(drop=True), probe_sampled.reset_index(drop=True)],
+                axis=1,
+            )
     config = simulator_config(
         locale=locale,
         models=models,
@@ -680,7 +752,6 @@ def materialize_episode_inputs(
         seed_dataset_columns=seed_dataset_columns(seed_path) if seed_path is not None else (),
     )
     model_identities = {spec.alias: SimpleNamespace(model_name=spec.model) for spec in models.models}
-    sampled = designer.preview(builder, num_records=num_rows).dataset
     if sampled is None:
         return []
     # ``usersim_config`` rides on the materialized row only. It is what lets a

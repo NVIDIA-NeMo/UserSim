@@ -700,34 +700,92 @@ def run(args: argparse.Namespace) -> int:
 
 def _materialize_inputs(args, models, probe_mix: dict[str, float], probe_options: dict[str, dict[str, Any]]) -> int:
     """CLI adapter for the public no-model-call materialization seam."""
+    from concurrent.futures import ThreadPoolExecutor
+
     import pandas as pd
 
-    from usersim.cli._pipeline import materialize_episode_inputs
+    from usersim.cli._persona_language import persona_datasets_dir, persona_language_filter
+    from usersim.cli._pipeline import _sample_persona_rows, materialize_episode_inputs
+    from usersim.engine.core.locale import persona_dataset_locale
 
     locales = _locales_from_panel(args.panel) if args.panel else list(args.locale or [])
     verify_probe_assets(probe_mix, locales, args.assets_dir)
     if (report := persona_dataset_report(locales)) is not None:
         raise ConfigError(report)
-    rows = []
-    for locale in locales:
-        count = _count_rows_for_locale(args.panel, locale) if args.panel else args.num_rows
-        rows.extend(
-            materialize_episode_inputs(
-                locale=locale,
-                num_rows=count,
+
+    common_kwargs = dict(
+        models=models,
+        assets_dir=args.assets_dir,
+        probe_mix=probe_mix,
+        random_seed=args.random_seed,
+        seed_dataset_path=args.seed_dataset_path,
+        match_persona_language=args.match_persona_language,
+        max_turns=args.max_turns,
+        max_assistant_attempts=args.max_assistant_attempts,
+        assistant_judge=args.assistant_judge,
+        store_reasoning=not args.no_store_reasoning,
+        probe_options=probe_options,
+    )
+    counts = {
+        locale: (_count_rows_for_locale(args.panel, locale) if args.panel else args.num_rows) for locale in locales
+    }
+
+    if len(locales) <= 1:
+        rows = [
+            row
+            for locale in locales
+            for row in materialize_episode_inputs(locale=locale, num_rows=counts[locale], **common_kwargs)
+        ]
+    else:
+        # Group locales that share the same underlying persona Parquet + filter
+        # (for example, en_IN and the India language variants) so each dataset
+        # is opened once, and sample distinct datasets concurrently.
+        datasets_root = persona_datasets_dir()
+        groups: dict[tuple[str, str], list[str]] = {}
+        for locale in locales:
+            p_locale = persona_dataset_locale(locale, datasets_dir=datasets_root)
+            flt = persona_language_filter(p_locale, locale, match_language=args.match_persona_language)
+            key = (p_locale, json.dumps(flt, sort_keys=True) if flt else "")
+            groups.setdefault(key, []).append(locale)
+
+        def _run_group(group_key: tuple[str, str], group_locales: list[str]) -> dict[str, list[dict[str, Any]]]:
+            if len(group_locales) == 1:
+                loc = group_locales[0]
+                return {loc: materialize_episode_inputs(locale=loc, num_rows=counts[loc], **common_kwargs)}
+            total = sum(counts[loc] for loc in group_locales)
+            persona_df = _sample_persona_rows(
+                persona_locale=group_key[0],
+                conversation_locale=group_locales[0],
+                num_rows=total,
                 models=models,
-                assets_dir=args.assets_dir,
-                probe_mix=probe_mix,
-                random_seed=args.random_seed,
-                seed_dataset_path=args.seed_dataset_path,
                 match_persona_language=args.match_persona_language,
-                max_turns=args.max_turns,
-                max_assistant_attempts=args.max_assistant_attempts,
-                assistant_judge=args.assistant_judge,
-                store_reasoning=not args.no_store_reasoning,
-                probe_options=probe_options,
             )
-        )
+            group_rows: dict[str, list[dict[str, Any]]] = {}
+            offset = 0
+            for loc in group_locales:
+                n = counts[loc]
+                slice_df = persona_df.iloc[offset : offset + n] if persona_df is not None else None
+                offset += n
+                group_rows[loc] = materialize_episode_inputs(
+                    locale=loc,
+                    num_rows=n,
+                    sampled_personas=slice_df,
+                    **common_kwargs,
+                )
+            return group_rows
+
+        by_locale: dict[str, list[dict[str, Any]]] = {}
+        workers = min(4, len(groups))
+        if workers <= 1:
+            for key, group_locales in groups.items():
+                by_locale.update(_run_group(key, group_locales))
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(_run_group, key, group_locales) for key, group_locales in groups.items()]
+                for fut in futures:
+                    by_locale.update(fut.result())
+        rows = [row for locale in locales for row in by_locale[locale]]
+
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.suffix == ".jsonl":

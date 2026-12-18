@@ -183,6 +183,30 @@ array_tasks:
 - On `data-designer[slurm]` releases without native plugin-array support (and for probes with shuffled seed tables such as `tool_calling`), `SlurmBackend` transparently fans out into `count` independent single-shard runs (slicing ordered seed tables for `--inputs` and `eval`) and enforces `max_concurrent` inside Slurm via `afterany` lane dependencies, so you can disconnect immediately after submission.
 - For large shards that may approach your partition's wall-time limit, set `invocation.resume: if_possible` and a smaller `invocation.run_config.buffer_size` (for example `64` or `128`, rather than Data Designer Slurm's default `16384`) so completed batches checkpoint regularly and `data-designer slurm retry` resumes from the last completed batch.
 
+### Batching many locales into fewer Slurm jobs
+
+With `--locale` or `--panel`, User Sim submits one Data Designer Slurm run per locale because Data Designer's persona sampler binds a single locale per builder config. When running many locales against a locally served vLLM model, amortize vLLM startup by materializing the episodes once offline and submitting them through `--inputs`:
+
+```bash
+# Offline (no model calls): sample all locales once, sharing dataset reads across variants
+usersim simulate \
+  --locale en_US --locale de_DE --locale ja_JP --locale ko_KR \
+  --num-rows 50 --max-turns 3 \
+  --probe-mix identity_disclosure=1.0 \
+  --models docs/examples/slurm/models.toml \
+  --materialize-inputs --out multi_locale_inputs.jsonl
+
+# Live: pack all locales round-robin across array_tasks shards (e.g. count: 8, max_concurrent: 4)
+usersim simulate \
+  --inputs multi_locale_inputs.jsonl \
+  --models docs/examples/slurm/models.toml \
+  --backend slurm \
+  --slurm-config docs/examples/slurm/slurm_local_vllm.yaml \
+  --out output/trajectories
+```
+
+User Sim interleaves all locales round-robin into one seed table, partitions it evenly across `array_tasks.count` shards, honors each row's stored locale inside the shared vLLM workers, and lets you replay the exact same `multi_locale_inputs.jsonl` file across checkpoints for controlled A/B comparisons.
+
 ## 5. Evaluate and render the report
 
 Once trajectories are imported, score them locally or on Slurm and render the dashboard:

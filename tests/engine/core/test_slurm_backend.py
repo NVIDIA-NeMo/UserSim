@@ -1441,3 +1441,89 @@ class TestSlurmCliWiring:
                 assert Path(run["seed_path"]).is_relative_to(out_dir / ".slurm_seeds")
         finally:
             ro_dir.chmod(0o755)
+
+    def test_multi_locale_inputs_honor_row_locale_and_combine_into_one_interleaved_slurm_job(
+        self, tmp_path: Path
+    ) -> None:
+        from usersim.cli._inputs import prepare_episode_inputs
+        from usersim.cli._slurm import build_inputs_slurm_jobs
+        from usersim.engine.core.episode_input import EPISODE_INPUT_COLUMN, construct_episode_preamble
+
+        models = load_models_config(_DEFAULT_MODELS)
+        cfg_en = simulator_config(locale="en_US", models=models, max_turns=2, probes=["identity_disclosure"])
+        cfg_ja = simulator_config(locale="ja_JP", models=models, max_turns=2, probes=["identity_disclosure"])
+        rows = [
+            {
+                "trajectory_id": f"{loc}-{i}",
+                "persona": {"first_name": "Ada", "last_name": f"User{i}"},
+                "probe_type": "identity_disclosure",
+                "theme": "__not_used__",
+                "locale": loc,
+                "usersim_config": cfg.model_dump(mode="json"),
+            }
+            for loc, cfg in (("en_US", cfg_en), ("ja_JP", cfg_ja))
+            for i in range(2)
+        ]
+
+        # Per-row locale overrides config.locale when present on stored rows.
+        preamble = construct_episode_preamble(rows[2], config=cfg_en, models={})
+        assert preamble.locale == "ja_JP"
+
+        inputs = prepare_episode_inputs(rows)
+        by_locale = {
+            loc: {r["trajectory_id"]: (r, r["trajectory_id"]) for r in rows if r["locale"] == loc}
+            for loc in ("en_US", "ja_JP")
+        }
+        jobs = build_inputs_slurm_jobs(by_locale=by_locale, inputs=inputs, models=models, out=tmp_path)
+        assert len(jobs) == 1
+        assert jobs[0]["num_records"] == 4
+        assert jobs[0]["locale"] is None
+        seed_df = pd.read_parquet(jobs[0]["seed_path"])
+        locales_in_order = [json.loads(raw)["locale"] for raw in seed_df[EPISODE_INPUT_COLUMN]]
+        assert locales_in_order == ["en_US", "ja_JP", "en_US", "ja_JP"]
+
+    def test_materialize_inputs_deduplicates_shared_persona_dataset_reads(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, synthetic_persona_dataset: Path
+    ) -> None:
+        from usersim.cli import _pipeline
+
+        # Make en_IN.parquet available in the synthetic dataset dir so en_IN + 2 India variants share one read.
+        en_in = synthetic_persona_dataset / "datasets" / "en_IN.parquet"
+        en_in.write_bytes((synthetic_persona_dataset / "datasets" / "en_US.parquet").read_bytes())
+
+        sample_calls: list[tuple[str, int]] = []
+        real_sample = _pipeline._sample_persona_rows
+
+        def _counting_sample(**kwargs):
+            sample_calls.append((kwargs["persona_locale"], kwargs["num_rows"]))
+            return real_sample(**kwargs)
+
+        monkeypatch.setattr(_pipeline, "_sample_persona_rows", _counting_sample)
+        out_file = tmp_path / "india_inputs.jsonl"
+        rc = cli.main(
+            [
+                "simulate",
+                "--locale",
+                "en_IN",
+                "--locale",
+                "ta_Taml_IN",
+                "--locale",
+                "bn_Beng_IN",
+                "--num-rows",
+                "1",
+                "--max-turns",
+                "2",
+                "--probe-mix",
+                "identity_disclosure=1.0",
+                "--models",
+                str(_DEFAULT_MODELS),
+                "--materialize-inputs",
+                "--out",
+                str(out_file),
+            ]
+        )
+        assert rc == 0
+        # All 3 locales share en_IN.parquet -> sampled in ONE read of 3 rows!
+        assert sample_calls == [("en_IN", 3)]
+        loaded = [json.loads(line) for line in out_file.read_text(encoding="utf-8").splitlines()]
+        assert [row["locale"] for row in loaded] == ["en_IN", "ta_Taml_IN", "bn_Beng_IN"]

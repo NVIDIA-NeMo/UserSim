@@ -224,18 +224,12 @@ def export_inputs_builder(
     from usersim.cli._inputs import _column_config
 
     locales = sorted({str(row["usersim_config"]["locale"]) for row in inputs.rows})
-    if len(locales) != 1:
-        raise ConfigError(
-            f"--export-builder writes one locale per builder config; got {len(locales)} locales ({locales}). "
-            "Filter the stored inputs to one locale."
-        )
-    locale = locales[0]
     out = Path(export_path).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     seed_parquet = out.with_name(f"{out.stem}_seed.parquet")
     builder = build_inputs_builder(
         models=models,
-        config=_column_config(inputs, locale, models),
+        config=_column_config(inputs, locales[0], models),
         rows=inputs.rows,
         seed_parquet_path=seed_parquet,
         scope_model_configs=True,
@@ -243,7 +237,7 @@ def export_inputs_builder(
     builder.write_config(out)
     aliases = [cfg.alias for cfg in builder.model_configs]
     print(f"wrote inputs simulator builder config to {out}")
-    print(f"  locale:        {locale}")
+    print(f"  locales:       {', '.join(locales)}")
     print(f"  rows:          {len(inputs.rows)}")
     print(f"  seed parquet:  {seed_parquet}")
     print(f"  model aliases: {', '.join(aliases)}")
@@ -712,7 +706,14 @@ def build_inputs_slurm_jobs(
     out: Path,
     seed_dir: Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Build per-locale serialized Data Designer builders for stored ``--inputs`` rows."""
+    """Build a single combined Data Designer builder for stored ``--inputs`` rows across all locales.
+
+    Each stored row carries its own ``locale`` inside ``_usersim_episode_input``,
+    which ``construct_episode_preamble`` honors per row. Combining all pending
+    locales into one seed table lets ``array_tasks`` partition a multi-locale
+    run evenly across ``count`` Slurm shards instead of paying a cold vLLM
+    startup per locale.
+    """
     from usersim.cli._inputs import _column_config
 
     seed_root = (
@@ -721,28 +722,34 @@ def build_inputs_slurm_jobs(
         else Path(out).resolve() / SLURM_SEEDS_DIR / f"inputs_{int(time.time())}_{uuid.uuid4().hex[:8]}"
     )
     seed_root.mkdir(parents=True, exist_ok=True)
-    jobs: list[dict[str, Any]] = []
-    for locale, group in sorted(by_locale.items()):
-        rows = [row for row, _ in group.values()]
-        seed_parquet = seed_root / f"inputs_{locale}.parquet"
-        builder = build_inputs_builder(
-            models=models,
-            config=_column_config(inputs, locale, models),
-            rows=rows,
-            seed_parquet_path=seed_parquet,
-            scope_model_configs=True,
-        )
-        jobs.append(
-            {
-                "locale": locale,
-                "num_records": len(rows),
-                "dataset_name": f"usersim-inputs-{locale}",
-                "builder": builder.get_builder_config().to_dict(),
-                "seed_path": str(seed_parquet.resolve()),
-                "managed_assets_path": None,
-            }
-        )
-    return jobs
+    locales = sorted(by_locale)
+    # Interleave locales round-robin so every array shard gets a balanced mix.
+    locale_queues = [[row for row, _ in by_locale[loc].values()] for loc in locales]
+    rows: list[dict[str, Any]] = []
+    max_len = max((len(q) for q in locale_queues), default=0)
+    for idx in range(max_len):
+        for queue in locale_queues:
+            if idx < len(queue):
+                rows.append(queue[idx])
+
+    seed_parquet = seed_root / "inputs_all.parquet"
+    builder = build_inputs_builder(
+        models=models,
+        config=_column_config(inputs, locales[0], models),
+        rows=rows,
+        seed_parquet_path=seed_parquet,
+        scope_model_configs=True,
+    )
+    return [
+        {
+            "locale": locales[0] if len(locales) == 1 else None,
+            "num_records": len(rows),
+            "dataset_name": f"usersim-inputs-{locales[0]}" if len(locales) == 1 else "usersim-inputs-multilocale",
+            "builder": builder.get_builder_config().to_dict(),
+            "seed_path": str(seed_parquet.resolve()),
+            "managed_assets_path": None,
+        }
+    ]
 
 
 def execute_backend_job(

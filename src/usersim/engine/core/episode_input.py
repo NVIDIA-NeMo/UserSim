@@ -130,7 +130,8 @@ def construct_episode_preamble(
     probe_type_column = config.probe_type_column
     raw_persona = resolved[persona_column]
     persona = none_for_missing(deepcopy(raw_persona if isinstance(raw_persona, dict) else json.loads(raw_persona)))
-    locale = config.locale
+    row_locale = resolved.get("locale")
+    locale = str(row_locale) if isinstance(row_locale, str) and row_locale else config.locale
     raw_profile = resolved.get("behavioral_profile")
     if isinstance(raw_profile, str):
         raw_profile = json.loads(raw_profile)
