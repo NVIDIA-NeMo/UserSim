@@ -1,0 +1,19 @@
+schema_version: 1
+name: usersim-hosted-cpu
+invocation:
+  model_concurrency:
+    assistant_model: 8
+    user_model: 8
+    judge_model: 8
+    evaluator_model: 8
+  input_bindings:
+    # Required for `simulate`; ignored when running `eval`.
+    managed_assets_path: /path/to/shared/usersim-slurm/managed-assets
+client:
+  cpus: 4
+deployments: []
+submission:
+  partition: cpu
+  memory: 16G
+  job_name: usersim-hosted
+  time_limit: "01:00:00"

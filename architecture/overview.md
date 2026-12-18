@@ -69,9 +69,10 @@ generators:
 - `conversation-simulator` → `usersim.engine.plugin:conversation_simulator`
 - `trajectory-evaluator` → `usersim.engine.plugin:trajectory_evaluator`
 
-You inherit Data Designer's orchestration, parallelism and provider handling
-rather than reimplementing them, and the two generators compose with anything
-else in a Data Designer pipeline.
+You inherit Data Designer's orchestration, parallelism, provider handling and
+optional Slurm execution (`data-designer[slurm]`; see
+[`docs/slurm.md`](../docs/slurm.md)) rather than reimplementing them, and the
+two generators compose with anything else in a Data Designer pipeline.
 
 One naming caution: Data Designer calls its own extension mechanism
 *plugins*. The seven `usersim.*` entry-point groups described in
