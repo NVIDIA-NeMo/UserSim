@@ -2,9 +2,10 @@
 
 NeMo User Sim runs on Slurm through [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner)'s optional `data-designer[slurm]` extension. The simulator (`conversation-simulator`) and evaluator (`trajectory-evaluator`) are standard Data Designer column-generator plugins, so they run on Slurm with Data Designer's local vLLM serving, hosted model providers, durable attempt tracking, and result collection.
 
-You can run both:
+You can run three topologies:
 
-- **Mixed local and hosted runs:** serve `assistant_model` locally on GPU nodes with vLLM (one or more replicas, single-node or multi-node) while `user_model`, `judge_model`, and `evaluator_model` call hosted endpoints.
+- **All-collocated on Slurm (recommended for throughput):** serve `assistant_model`, `user_model`, and `judge_model` locally via vLLM inside the same Slurm allocation (using `shared_node` on one multi-GPU node or dedicated nodes per deployment). Because the simulator and inline judges issue multiple calls per turn alongside the assistant, co-locating them removes hosted API latency, rate limits, and external API key requirements.
+- **Mixed local and hosted runs:** serve `assistant_model` locally on GPU nodes with vLLM while `user_model`, `judge_model`, and `evaluator_model` call hosted endpoints.
 - **Hosted-only CPU runs:** set `deployments: []` and target a CPU partition when every model alias uses a hosted provider.
 
 ## Prerequisites
@@ -92,23 +93,26 @@ Export the referenced key (`export MY_PROVIDER_API_KEY=...`) in the submit shell
 
 ## 4. Run `usersim simulate` with `--backend slurm`
 
-Create a portable Slurm template (see [`docs/examples/slurm/slurm_local_vllm.yaml`](examples/slurm/slurm_local_vllm.yaml) for a full example):
+Create a portable Slurm template. The recommended all-collocated pattern (see [`docs/examples/slurm/slurm_collocated_vllm.yaml`](examples/slurm/slurm_collocated_vllm.yaml)) serves `assistant_model`, `user_model`, and `judge_model` locally via vLLM on the same node using `shared_node` (omitting `summary_model` from `models.toml` so User Sim reuses `user_model` automatically). When every simulator alias is listed under `deployments`, no hosted provider or API key is required:
 
 ```yaml
 schema_version: 1
-name: usersim-identity
+name: usersim-identity-collocated
 invocation:
+  resume: if_possible
   model_concurrency:
-    assistant_model: 8
-    user_model: 8
-    judge_model: 8
+    assistant_model: 32
+    user_model: 32
+    judge_model: 64
+  run_config:
+    buffer_size: 32
   input_bindings:
     managed_assets_path: /path/to/shared/usersim-slurm/managed-assets
 client:
-  cpus: 8
+  cpus: 16
 deployments:
   - model_alias: assistant_model
-    model: /path/to/shared/models/my-model
+    model: /path/to/shared/models/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
     served_model_name: nvidia/nemotron-3.5-lightning-30b-a3b
     server:
       type: vllm
@@ -120,15 +124,71 @@ deployments:
         - --trust-remote-code
         - --max-model-len
         - "16384"
+        - --gpu-memory-utilization
+        - "0.85"
+        - --reasoning-parser
+        - nemotron_v3
     resources:
       nodes: 1
+      shared_node: all_local
+      gpus_per_node: 1
     topology:
-      tensor_parallel: 4
+      tensor_parallel: 1
+      nodes_per_replica: 1
+  - model_alias: user_model
+    model: /path/to/shared/models/gemma-4-31B-it
+    served_model_name: google/gemma-4-31b-it
+    server:
+      type: vllm
+      image:
+        name: vllm
+      startup_timeout: 15m
+      distributed_init_timeout: 10m
+      extra_args:
+        - --trust-remote-code
+        - --max-model-len
+        - "16384"
+        - --gpu-memory-utilization
+        - "0.85"
+        - --reasoning-parser
+        - gemma4
+    resources:
+      nodes: 1
+      shared_node: all_local
+      gpus_per_node: 1
+    topology:
+      tensor_parallel: 1
+      nodes_per_replica: 1
+  - model_alias: judge_model
+    model: /path/to/shared/models/gemma-4-31B-it
+    served_model_name: google/gemma-4-31b-it
+    server:
+      type: vllm
+      image:
+        name: vllm
+      startup_timeout: 15m
+      distributed_init_timeout: 10m
+      extra_args:
+        - --trust-remote-code
+        - --max-model-len
+        - "16384"
+        - --gpu-memory-utilization
+        - "0.85"
+        - --reasoning-parser
+        - gemma4
+    resources:
+      nodes: 1
+      shared_node: all_local
+      gpus_per_node: 2
+    topology:
+      tensor_parallel: 1
       nodes_per_replica: 1
 submission:
-  job_name: usersim-identity
+  job_name: usersim-colloc
   time_limit: "01:00:00"
 ```
+
+In this 4-GPU single-node layout, `judge_model` gets 2 GPUs with `tensor_parallel: 1` (two load-balanced vLLM replicas) because inline quality and follow-up gates account for the largest share of per-episode calls. If your models require higher tensor parallelism or dedicated nodes, omit `shared_node` and `gpus_per_node` so each deployment receives its own node(s) in the same Slurm allocation. For mixed local-plus-hosted runs, keep only `assistant_model` under `deployments` (see [`docs/examples/slurm/slurm_local_vllm.yaml`](examples/slurm/slurm_local_vllm.yaml)).
 
 Preview the compiled plan and rendered `#SBATCH` directives without submitting:
 
@@ -138,7 +198,7 @@ usersim simulate \
   --probe-mix identity_disclosure=1.0 \
   --models docs/examples/slurm/models.toml \
   --backend slurm \
-  --slurm-config docs/examples/slurm/slurm_local_vllm.yaml \
+  --slurm-config docs/examples/slurm/slurm_collocated_vllm.yaml \
   --out output/trajectories \
   --dry-run
 ```
@@ -151,7 +211,7 @@ usersim simulate \
   --probe-mix identity_disclosure=1.0 \
   --models docs/examples/slurm/models.toml \
   --backend slurm \
-  --slurm-config docs/examples/slurm/slurm_local_vllm.yaml \
+  --slurm-config docs/examples/slurm/slurm_collocated_vllm.yaml \
   --out output/trajectories \
   --wait
 ```
@@ -201,7 +261,7 @@ usersim simulate \
   --inputs multi_locale_inputs.jsonl \
   --models docs/examples/slurm/models.toml \
   --backend slurm \
-  --slurm-config docs/examples/slurm/slurm_local_vllm.yaml \
+  --slurm-config docs/examples/slurm/slurm_collocated_vllm.yaml \
   --out output/trajectories
 ```
 
