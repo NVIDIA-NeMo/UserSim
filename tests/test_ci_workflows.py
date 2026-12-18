@@ -281,3 +281,23 @@ class TestReleaseWorkflow:
         assert setups and all(step.get("with", {}).get("enable-cache") is False for step in setups), (
             "release.yml's build must not restore a cache: one written by another run could reach the published files."
         )
+
+
+class TestBuildFernDocsWorkflow:
+    """Publishing Fern docs holds DOCS_FERN_TOKEN and writes docs-website."""
+
+    def _doc(self) -> dict:
+        return _load(_WORKFLOWS / "build-fern-docs.yml")
+
+    def test_never_triggered_by_untrusted_events(self) -> None:
+        triggers = _triggers(self._doc())
+        assert not (triggers & _UNTRUSTED_TRIGGERS), (
+            f"build-fern-docs.yml holds DOCS_FERN_TOKEN and must not run on {sorted(triggers & _UNTRUSTED_TRIGGERS)}."
+        )
+        assert {"workflow_dispatch", "release"} <= triggers
+
+    def test_preview_is_read_only_and_only_publish_writes(self) -> None:
+        doc = self._doc()
+        assert doc["permissions"] == {}, "build-fern-docs.yml must default to empty permissions."
+        assert doc["jobs"]["preview"]["permissions"] == {"contents": "read"}
+        assert doc["jobs"]["publish"]["permissions"] == {"contents": "write"}
