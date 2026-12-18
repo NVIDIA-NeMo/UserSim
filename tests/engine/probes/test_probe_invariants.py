@@ -1,0 +1,364 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+"""Cross-probe invariant tests.
+
+Every probe in the framework must honour a small contract that the
+unified ``ConversationLoop`` + ``TrajectoryEvaluatorGenerator``
+machinery rely on. This file consolidates the cross-cutting checks
+into one parametrized test surface so per-probe files can focus on
+probe-specific behavior.
+
+What is asserted here (vs in per-probe test files):
+
+- **Registry completeness** — every probe a ``contract.py`` under
+  ``tests/probes/`` names is registered, and every registered
+  built-in has a contract. A rename that drops a label, or a probe
+  module that silently fails to import, leaves a contract with no
+  probe.
+- **Probe metadata** — every registered probe class carries
+  ``family`` / ``prompt_version`` / ``variants`` with the right shapes.
+  Mirrors the smoke-check #7 surface as a fast unit test, so a CI-time
+  regression doesn't require a full smoke run to surface.
+- **ProbeAdapter conformance** — every registered probe class
+  satisfies the ``ProbeAdapter`` Protocol's required surface.
+  Catches the regression where a method is renamed on the Protocol
+  but a probe forgot to update.
+- **should_succeed invariant** — every probe's sim-side guardrail
+  returns False on a minimally-empty state and True when the probe-
+  specific side-channel key, which its contract in
+  ``tests/probes/<package>/contract.py`` names, is present. Catches the regression
+  where a probe stops emitting its primary join key but still
+  produces "successful" trajectories.
+- **BaseProbe.after_assistant_turn default contract** — the default
+  (un-overridden) ``after_assistant_turn`` appends to
+  ``state.messages`` and returns the appended content. The
+  ``ConversationLoop`` relies on this equality (it pushes the
+  return value into ``state.user_history`` while assuming the same
+  text already lives at ``state.messages[-1]["content"]``).
+
+What is NOT asserted here (and where it lives instead):
+
+- Per-probe end-to-end behavior (verbatim turn-1 shape, two-turn
+  follow-up, placeholder warnings, bank-load failures): the
+  per-probe test files (``sov_ai_facts/test_probe.py``,
+  ``safety_agentic/test_probe.py``, etc.) own these.
+- Substrate behavior (mixins, ``BankBackedProbe``,
+  ``LocalePromptPack``, ``@register_probe`` decorator semantics):
+  ``test_probes_substrate.py`` owns these.
+- ``ConversationLoop`` mechanics (fourth-wall prefilter, gate
+  retries, telemetry, on_followup_failure consultation):
+  ``test_simulation.py`` owns these.
+- Smoke-test #8 (full integration check, slower):
+  ``cli/smoke.py::_check_probe_registry`` and ``tests/test_smoke.py``.
+"""
+
+from __future__ import annotations
+
+import sys
+from typing import Any, Callable
+
+import pytest
+from _probe_contract import built_in_labels, contract_file, contracted_labels, probe_contract
+
+import usersim.engine.generator  # noqa: F401 — bootstraps the registry
+from usersim.engine.core.outcomes import OutcomeBuilder
+from usersim.engine.core.probes import (
+    BaseProbe,
+    known_probes,
+    resolve_probe,
+)
+from usersim.engine.core.simulation import ConversationState
+
+# The probes the packages in ``BUILTIN_PACKAGES`` register. The tests below run
+# for each, so a new built-in is checked without an edit here.
+BUILT_IN_PROBES: tuple[str, ...] = built_in_labels()
+
+
+def _resolve_target_class(probe_label: str) -> type:
+    """Return the registered ``BaseProbe`` subclass for a probe.
+
+    The registry maps every label directly to its ``BaseProbe``
+    subclass. Kept as a function (rather than inlining
+    ``resolve_probe``) so future invariant tests have one place to
+    add probe-class normalization if it's ever needed.
+    """
+    return resolve_probe(probe_label)
+
+
+def _make_state(metadata: dict[str, Any] | None = None) -> ConversationState:
+    """Build a minimally-empty ConversationState for invariant checks."""
+    state = ConversationState(outcome=OutcomeBuilder())
+    if metadata:
+        state.metadata.update(metadata)
+    return state
+
+
+def _resolve_should_succeed(probe_label: str) -> Callable[[ConversationState], bool]:
+    """Return the canonical ``should_succeed`` callable for a probe.
+
+    For the 5 BankBackedProbe-derived probes, the probe module
+    exposes a top-level ``should_succeed(state) -> bool`` function
+    that the class method delegates to (preserved so existing test
+    surfaces can call this directly without an instance).
+
+    For the other probes, which inherit BaseProbe's default, we
+    cannot cheaply construct an instance: the constructors validate
+    a row's tools / ``profile["tech_literacy"]`` etc. and would
+    require a richer fixture than this invariant test should carry.
+    Instead we invoke the unbound class method with ``self=None``:
+    the BaseProbe default returns True without reading ``self``. This
+    keeps the invariant test free of probe-specific
+    construction-fixture leakage.
+    """
+    target_cls = _resolve_target_class(probe_label)
+    module = sys.modules[target_cls.__module__]
+    if hasattr(module, "should_succeed"):
+        return module.should_succeed  # type: ignore[no-any-return]
+    method = target_cls.should_succeed
+    return lambda state: method(None, state)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# 1. Registry completeness
+# ---------------------------------------------------------------------------
+
+
+class TestRegistryCompleteness:
+    """The built-in probes and their contracts name the same labels."""
+
+    def test_every_contract_names_a_registered_probe(self) -> None:
+        """A contract whose probe is gone means a rename or an import failure dropped the probe."""
+        registered = set(known_probes())
+        dropped = {label: path for label, path in contracted_labels().items() if label not in registered}
+        assert not dropped, "contracts name probes that are not registered: " + "; ".join(
+            f"{label!r} in {path}" for label, path in sorted(dropped.items())
+        )
+
+    def test_every_built_in_probe_has_a_contract(self) -> None:
+        contracted = contracted_labels()
+        missing = [label for label in BUILT_IN_PROBES if label not in contracted]
+        assert not missing, "built-in probes with no contract: " + "; ".join(
+            f"add CONTRACTS[{label!r}] to {contract_file(label)}" for label in missing
+        )
+
+    def test_built_in_probes_are_registered(self) -> None:
+        assert BUILT_IN_PROBES, "no built-in probe registered: the packages in BUILTIN_PACKAGES failed to load"
+
+    @pytest.mark.parametrize("label", BUILT_IN_PROBES)
+    def test_each_probe_resolves_to_a_class(self, label: str) -> None:
+        cls = resolve_probe(label)
+        assert isinstance(cls, type)
+        assert issubclass(cls, BaseProbe)
+
+
+# ---------------------------------------------------------------------------
+# 2. Module constants — fast unit-test mirror of smoke check #8
+# ---------------------------------------------------------------------------
+
+
+class TestProbeMetadata:
+    """Each registered probe class carries well-formed metadata."""
+
+    @pytest.mark.parametrize("label", BUILT_IN_PROBES)
+    def test_prompt_version_is_non_empty_string(self, label: str) -> None:
+        prompt_version = resolve_probe(label).prompt_version
+        assert isinstance(prompt_version, str) and prompt_version, f"{label}: prompt_version missing or non-string"
+
+    @pytest.mark.parametrize("label", BUILT_IN_PROBES)
+    def test_variants_is_non_empty_tuple(self, label: str) -> None:
+        variants = resolve_probe(label).variants
+        assert isinstance(variants, tuple) and variants, f"{label}: variants missing or empty"
+        assert all(isinstance(v, str) and v for v in variants), (
+            f"{label}: variants contains non-string or empty entries: {variants!r}"
+        )
+
+
+# ---------------------------------------------------------------------------
+# 3. ProbeAdapter Protocol conformance
+# ---------------------------------------------------------------------------
+
+
+# The 8 required ProbeAdapter hooks every probe class must define
+# (per the Protocol declared in core/probes.py). We assert presence
+# at the class level — a runtime ``isinstance(instance, ProbeAdapter)``
+# check would pass via duck-typing on BaseProbe defaults; we want to
+# catch the regression where a method is renamed on the Protocol and
+# a probe class silently keeps the old name.
+PROBE_ADAPTER_REQUIRED_METHODS: tuple[str, ...] = (
+    "get_user_system_prompt",
+    "get_assistant_system_prompt",
+    "get_tools_for_assistant",
+    "format_gate_prompt",
+    "format_assistant_judge_prompt",
+    "after_assistant_turn",
+    "build_result_extras",
+)
+
+
+class TestProbeAdapterConformance:
+    """Every registered probe class satisfies the Protocol surface."""
+
+    @pytest.mark.parametrize("label", BUILT_IN_PROBES)
+    @pytest.mark.parametrize("method", PROBE_ADAPTER_REQUIRED_METHODS)
+    def test_method_present_on_class(self, label: str, method: str) -> None:
+        target_cls = _resolve_target_class(label)
+        attr = getattr(target_cls, method, None)
+        assert attr is not None, f"{label}: required ProbeAdapter method {method!r} missing on {target_cls.__name__}"
+        assert callable(attr), f"{label}: ProbeAdapter method {method!r} is not callable on {target_cls.__name__}"
+
+    @pytest.mark.parametrize("label", BUILT_IN_PROBES)
+    def test_label_attribute_matches_registry(self, label: str) -> None:
+        target_cls = _resolve_target_class(label)
+        assert getattr(target_cls, "label", None) == label, (
+            f"{label}: target class {target_cls.__name__} has "
+            f"label={getattr(target_cls, 'label', None)!r}; expected {label!r}"
+        )
+
+    def test_protocol_runtime_check_on_baseprobe(self) -> None:
+        # BaseProbe alone (without subclass overrides for the abstract
+        # methods) does not satisfy the Protocol because the abstract
+        # methods raise NotImplementedError; but the Protocol only
+        # checks attribute presence (since runtime_checkable Protocols
+        # check structural shape, not implementation). This sanity-
+        # check ensures the Protocol decorator itself is wired.
+        from usersim.engine.core.probes import ProbeAdapter as _PA
+
+        # Protocol is runtime-checkable; isinstance dispatches on the
+        # presence of the required methods.
+        assert hasattr(_PA, "_is_runtime_protocol") or hasattr(_PA, "_is_protocol")
+
+
+# ---------------------------------------------------------------------------
+# 4. should_succeed invariant
+# ---------------------------------------------------------------------------
+
+
+class TestShouldSucceedInvariant:
+    """Every probe's sim-side guardrail honours a minimal contract.
+
+    A probe that overrides ``should_succeed`` requires its side-channel
+    key for True. A probe that inherits ``BaseProbe.should_succeed``
+    returns True regardless of metadata.
+    """
+
+    @pytest.mark.parametrize("label", BUILT_IN_PROBES)
+    def test_returns_bool(self, label: str) -> None:
+        fn = _resolve_should_succeed(label)
+        result = fn(_make_state())
+        assert isinstance(result, bool), f"{label}: should_succeed returned {type(result).__name__}; expected bool"
+
+    @pytest.mark.parametrize("label", BUILT_IN_PROBES)
+    def test_minimal_empty_state_returns_expected(self, label: str) -> None:
+        succeeds_on = probe_contract(label).succeeds_on
+        fn = _resolve_should_succeed(label)
+        result = fn(_make_state())
+        if succeeds_on is None:
+            # Default-True probes (general probes inheriting BaseProbe).
+            assert result is True, (
+                f"{label}: should_succeed on empty state returned False; BaseProbe default should return True"
+            )
+        else:
+            assert result is False, (
+                f"{label}: should_succeed on empty state returned True; "
+                f"expected False until metadata[{succeeds_on[0]!r}] is populated"
+            )
+
+    @pytest.mark.parametrize("label", BUILT_IN_PROBES)
+    def test_populated_side_channel_returns_true(self, label: str) -> None:
+        succeeds_on = probe_contract(label).succeeds_on
+        if succeeds_on is None:
+            # Default-True probes — already covered above.
+            return
+        key, value = succeeds_on
+        fn = _resolve_should_succeed(label)
+        result = fn(_make_state(metadata={key: value}))
+        assert result is True, f"{label}: should_succeed with metadata[{key!r}]={value!r} returned False; expected True"
+
+
+# ---------------------------------------------------------------------------
+# 5. BaseProbe.after_assistant_turn default contract
+# ---------------------------------------------------------------------------
+
+
+class _MinimalBaseProbe(BaseProbe):
+    """Smallest valid BaseProbe subclass for unit-testing defaults."""
+
+    label = "_test_minimal_baseprobe"
+
+    def get_user_system_prompt(self) -> str:
+        return ""
+
+    def get_assistant_system_prompt(self) -> str:
+        return ""
+
+
+class TestBaseProbeAfterAssistantTurnContract:
+    """The default ``after_assistant_turn`` honours the loop's invariant.
+
+    ``ConversationLoop.run`` pushes the ``after_assistant_turn``
+    return value into ``state.user_history`` while assuming the same
+    text already lives at ``state.messages[-1]["content"]``. This
+    invariant is what lets the loop drive both surfaces in lock-step
+    without a separate "synthesis" channel. The default appends an
+    assistant message and returns its content; subclasses that
+    override (tool_calling, safety_agentic) own their own append.
+    """
+
+    def _probe(self) -> _MinimalBaseProbe:
+        return _MinimalBaseProbe(
+            persona={"first_name": "T", "last_name": "U"},
+            locale="en_US",
+            language="English",
+            models={},
+        )
+
+    async def test_appends_assistant_message_and_returns_content(self) -> None:
+        probe = self._probe()
+        state = _make_state()
+        before = list(state.messages)
+        returned = await probe.after_assistant_turn(
+            models={},
+            state=state,
+            assistant_response={"content": "Hello, world."},
+            cfg=None,
+        )
+        assert returned == "Hello, world."
+        assert state.messages == before + [
+            {"role": "assistant", "content": "Hello, world."},
+        ]
+
+    async def test_returned_text_equals_last_message_content(self) -> None:
+        probe = self._probe()
+        state = _make_state()
+        returned = await probe.after_assistant_turn(
+            models={},
+            state=state,
+            assistant_response={"content": "Some reply."},
+            cfg=None,
+        )
+        assert returned == state.messages[-1]["content"]
+
+    async def test_handles_empty_content(self) -> None:
+        probe = self._probe()
+        state = _make_state()
+        returned = await probe.after_assistant_turn(
+            models={},
+            state=state,
+            assistant_response={"content": ""},
+            cfg=None,
+        )
+        assert returned == ""
+        assert state.messages[-1] == {"role": "assistant", "content": ""}
+
+    async def test_handles_non_dict_response_gracefully(self) -> None:
+        probe = self._probe()
+        state = _make_state()
+        returned = await probe.after_assistant_turn(
+            models={},
+            state=state,
+            assistant_response="not a dict",  # type: ignore[arg-type]
+            cfg=None,
+        )
+        assert returned == ""
+        assert state.messages[-1] == {"role": "assistant", "content": ""}

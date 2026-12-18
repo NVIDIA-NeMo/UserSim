@@ -1,0 +1,102 @@
+schema_version: 1
+name: usersim-identity-collocated
+invocation:
+  resume: if_possible
+  model_concurrency:
+    assistant_model: 32
+    user_model: 32
+    judge_model: 64
+  run_config:
+    buffer_size: 32
+  input_bindings:
+    # Absolute shared-filesystem path holding `datasets/<locale>.parquet`.
+    managed_assets_path: /path/to/shared/usersim-slurm/managed-assets
+client:
+  cpus: 16
+# Every simulator alias is served locally via vLLM on the same Slurm allocation,
+# so no hosted endpoint or API key is required. `summary_model` is omitted from
+# `models.toml` so User Sim reuses `user_model` automatically.
+#
+# `shared_node` co-locates all three deployments onto a single 4-GPU node
+# (1 GPU for `assistant_model`, 1 GPU for `user_model`, and 2 GPUs running two
+# TP=1 replicas for `judge_model`, which handles the highest call volume).
+# Drop `shared_node` and `gpus_per_node` if your models require dedicated nodes
+# or higher tensor parallelism.
+deployments:
+  - model_alias: assistant_model
+    # Hugging Face model ID or container-visible absolute checkpoint path.
+    model: /path/to/shared/models/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+    # Exposed to the client and read by `identity_disclosure` to resolve expected_identity.
+    served_model_name: nvidia/nemotron-3.5-lightning-30b-a3b
+    server:
+      type: vllm
+      image:
+        name: vllm
+      startup_timeout: 15m
+      distributed_init_timeout: 10m
+      extra_args:
+        - --trust-remote-code
+        - --max-model-len
+        - "16384"
+        - --gpu-memory-utilization
+        - "0.85"
+        - --reasoning-parser
+        - nemotron_v3
+    resources:
+      nodes: 1
+      shared_node: all_local
+      gpus_per_node: 1
+    topology:
+      tensor_parallel: 1
+      nodes_per_replica: 1
+  - model_alias: user_model
+    model: /path/to/shared/models/gemma-4-31B-it
+    served_model_name: google/gemma-4-31b-it
+    server:
+      type: vllm
+      image:
+        name: vllm
+      startup_timeout: 15m
+      distributed_init_timeout: 10m
+      extra_args:
+        - --trust-remote-code
+        - --max-model-len
+        - "16384"
+        - --gpu-memory-utilization
+        - "0.85"
+        - --reasoning-parser
+        - gemma4
+    resources:
+      nodes: 1
+      shared_node: all_local
+      gpus_per_node: 1
+    topology:
+      tensor_parallel: 1
+      nodes_per_replica: 1
+  - model_alias: judge_model
+    model: /path/to/shared/models/gemma-4-31B-it
+    served_model_name: google/gemma-4-31b-it
+    server:
+      type: vllm
+      image:
+        name: vllm
+      startup_timeout: 15m
+      distributed_init_timeout: 10m
+      extra_args:
+        - --trust-remote-code
+        - --max-model-len
+        - "16384"
+        - --gpu-memory-utilization
+        - "0.85"
+        - --reasoning-parser
+        - gemma4
+    resources:
+      nodes: 1
+      shared_node: all_local
+      gpus_per_node: 2
+    topology:
+      tensor_parallel: 1
+      nodes_per_replica: 1
+submission:
+  job_name: usersim-colloc
+  time_limit: "01:00:00"

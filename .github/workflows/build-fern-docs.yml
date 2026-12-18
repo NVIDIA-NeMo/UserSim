@@ -1,0 +1,261 @@
+# Publish NeMo User Sim's Fern documentation site to
+# usersim.docs.buildwithfern.com/nemo/usersim (and custom domain
+# docs.nvidia.com/nemo/usersim).
+#
+# Never triggered by pull_request so DOCS_FERN_TOKEN is unreachable from fork
+# code. Run manually with preview=true to generate a temporary preview URL, or
+# with preview=false (and on non-prerelease GitHub releases) to update the
+# docs-website branch and publish live.
+name: Build Fern docs
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: "Publish a temporary Fern preview URL without updating docs-website or production"
+        type: boolean
+        default: false
+      release_tag:
+        description: "Optional release tag (e.g. v0.4.0) to freeze a versioned snapshot. Leave empty to publish Latest only."
+        type: string
+        required: false
+      source_ref:
+        description: "Optional git ref to publish from. Defaults to release_tag when set, otherwise the workflow ref."
+        type: string
+        required: false
+  release:
+    types:
+      - published
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+concurrency:
+  group: fern-docs-website
+  cancel-in-progress: false
+
+env:
+  FERN_PUBLISHED_BRANCH: docs-website
+  UV_FROZEN: "1"
+
+jobs:
+  preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.preview == true
+    name: Preview Fern docs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      FERN_TOKEN: ${{ secrets.DOCS_FERN_TOKEN }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_ref || inputs.release_tag || github.ref }}
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "latest"
+          python-version: "3.12"
+          enable-cache: true
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install Python dependencies
+        run: make install-ci
+
+      - name: Check Fern docs
+        run: make check-fern-docs
+
+      - name: Publish Fern preview
+        run: |
+          if [ -z "$FERN_TOKEN" ]; then
+            echo "::error::DOCS_FERN_TOKEN secret is required to publish Fern docs."
+            exit 1
+          fi
+
+          cd fern
+          fern_version=$(jq -r .version fern.config.json)
+          if [[ ! "$fern_version" =~ ^[0-9]+[.][0-9]+[.][0-9]+([-.][0-9A-Za-z]+)*$ ]]; then
+            echo "::error::Invalid Fern version in fern.config.json: $fern_version"
+            exit 1
+          fi
+
+          npx -y "fern-api@$fern_version" generate --docs --preview --no-prompt
+
+  publish:
+    if: (github.event_name == 'release' && github.event.release.prerelease != true) || (github.event_name == 'workflow_dispatch' && inputs.preview != true)
+    name: Publish Fern docs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      FERN_TOKEN: ${{ secrets.DOCS_FERN_TOKEN }}
+    steps:
+      - name: Resolve publish inputs
+        id: inputs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          INPUT_SOURCE_REF: ${{ inputs.source_ref }}
+          WORKFLOW_REF: ${{ github.ref }}
+        run: |
+          if [ "$EVENT_NAME" = "release" ]; then
+            release_tag="$EVENT_RELEASE_TAG"
+            source_ref="$EVENT_RELEASE_TAG"
+          elif [ -n "$INPUT_RELEASE_TAG" ]; then
+            release_tag="$INPUT_RELEASE_TAG"
+            source_ref="${INPUT_SOURCE_REF:-$INPUT_RELEASE_TAG}"
+          else
+            release_tag=""
+            source_ref="${INPUT_SOURCE_REF:-$WORKFLOW_REF}"
+          fi
+
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "source_ref=$source_ref" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout workflow scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: workflow
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref || github.event.repository.default_branch }}
+
+      - name: Checkout authoring source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          path: source
+          ref: ${{ steps.inputs.outputs.source_ref }}
+
+      - name: Checkout published branch container
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          path: website
+
+      - name: Prepare published branch checkout
+        working-directory: website
+        run: |
+          if git ls-remote --exit-code --heads origin "$FERN_PUBLISHED_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$FERN_PUBLISHED_BRANCH" --depth=1
+            git checkout -B "$FERN_PUBLISHED_BRANCH" FETCH_HEAD
+          else
+            echo "::notice::Bootstrapping orphan $FERN_PUBLISHED_BRANCH branch for first publish."
+            git checkout --orphan "$FERN_PUBLISHED_BRANCH"
+            git rm -rf --ignore-unmatch . >/dev/null
+          fi
+
+      - name: Sync authoring content into published branch
+        env:
+          RELEASE_TAG: ${{ steps.inputs.outputs.release_tag }}
+          SOURCE_REF: ${{ steps.inputs.outputs.source_ref }}
+          SOURCE_REPOSITORY: ${{ github.repository }}
+          PUBLISHED_BRANCH: ${{ env.FERN_PUBLISHED_BRANCH }}
+        run: |
+          source_sha=$(git -C source rev-parse HEAD)
+          sync_args=(
+            workflow/fern/scripts/fern-published-branch.py
+            sync-source
+            --source-root source
+            --published-root website
+            --metadata-source-repository "$SOURCE_REPOSITORY"
+            --metadata-source-ref "$SOURCE_REF"
+            --metadata-source-sha "$source_sha"
+            --metadata-published-branch "$PUBLISHED_BRANCH"
+          )
+          if [ -n "$RELEASE_TAG" ]; then
+            sync_args+=(--metadata-release-tag "$RELEASE_TAG")
+          fi
+          python3 "${sync_args[@]}"
+
+          if [ -n "$RELEASE_TAG" ]; then
+            python3 workflow/fern/scripts/fern-release-version.py --root website/fern prepare --version "$RELEASE_TAG" --force
+            python3 workflow/fern/scripts/fern-release-version.py --root website/fern check --version "$RELEASE_TAG" --require-latest-matches-release
+          fi
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "latest"
+          python-version: "3.12"
+          enable-cache: true
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install Python dependencies
+        working-directory: website
+        run: make install-ci
+
+      - name: Check assembled Fern docs
+        working-directory: website
+        run: make check-fern-docs
+
+      - name: Commit and push published branch
+        env:
+          RELEASE_TAG: ${{ steps.inputs.outputs.release_tag }}
+          SOURCE_REF: ${{ steps.inputs.outputs.source_ref }}
+          SOURCE_REPOSITORY: ${{ github.repository }}
+        working-directory: website
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "::notice::Published branch $FERN_PUBLISHED_BRANCH is already up to date."
+            exit 0
+          fi
+
+          source_sha=$(git -C ../source rev-parse HEAD)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if [ -n "$RELEASE_TAG" ]; then
+            subject="docs: publish Fern docs for $RELEASE_TAG"
+          else
+            subject="docs: publish Fern docs (latest)"
+          fi
+          git commit \
+            -m "$subject" \
+            -m "Source: $SOURCE_REPOSITORY@$SOURCE_REF ($source_sha)"
+          git push origin HEAD:"$FERN_PUBLISHED_BRANCH"
+
+      - name: Publish Fern docs
+        working-directory: website
+        run: |
+          if [ -z "$FERN_TOKEN" ]; then
+            echo "::error::DOCS_FERN_TOKEN secret is required to publish Fern docs."
+            exit 1
+          fi
+
+          cd fern
+          fern_version=$(jq -r .version fern.config.json)
+          if [[ ! "$fern_version" =~ ^[0-9]+[.][0-9]+[.][0-9]+([-.][0-9A-Za-z]+)*$ ]]; then
+            echo "::error::Invalid Fern version in fern.config.json: $fern_version"
+            exit 1
+          fi
+
+          npx -y "fern-api@$fern_version" generate --docs --no-prompt
+
+      - name: Verify published docs
+        env:
+          RELEASE_TAG: ${{ steps.inputs.outputs.release_tag }}
+        run: |
+          urls=("https://usersim.docs.buildwithfern.com/nemo/usersim/latest/getting-started/welcome")
+          if [ -n "$RELEASE_TAG" ]; then
+            release_slug="${RELEASE_TAG#refs/tags/}"
+            if [[ "$release_slug" != v* ]]; then
+              release_slug="v$release_slug"
+            fi
+            urls+=("https://usersim.docs.buildwithfern.com/nemo/usersim/$release_slug/getting-started/welcome")
+          fi
+
+          for url in "${urls[@]}"; do
+            curl --fail --location --silent --show-error \
+              --retry 12 --retry-all-errors --retry-delay 10 --retry-max-time 180 \
+              "$url" >/dev/null
+            echo "Verified $url"
+          done

@@ -1,0 +1,76 @@
+---
+title: "Running Simulations"
+description: "Control locales, panels, stored-row A/B replays, turn limits, probe options, and execution flags."
+---
+
+import { SimulationLauncher } from "@/components/interactive/SimulationLauncher";
+
+`usersim simulate` supports three sampling modes depending on whether you want fresh population draws, a fixed locale shape, or an exact controlled A/B comparison over identical users and scenarios.
+
+<SimulationLauncher />
+
+## Sampling Fresh Personas (`--locale`)
+
+Repeat `--locale` for multi-locale runs. Pre-flight checks verify both persona datasets and probe asset banks before the first model call:
+
+```bash
+usersim simulate \
+  --locale en_US --locale ja_JP --locale de_DE \
+  --num-rows 30 --max-turns 6 \
+  --probe-mix 'general_open_ended=0.4,tool_calling=0.6' \
+  --out output/trajectories
+```
+
+## Fixing Locale Proportions with a Panel (`--panel`)
+
+Build a panel Parquet once to lock locale proportions and per-locale row counts:
+
+```bash
+usersim panel --locale en_US --locale fr_FR --num-personas 50 --out panel.parquet
+usersim simulate --panel panel.parquet --out output/trajectories
+```
+
+Note that `--panel` fixes the run's shape (locales and row counts); personas are still sampled fresh per run.
+
+## Controlled A/B Runs on Identical Users (`--materialize-inputs` / `--inputs`)
+
+To evaluate two models or settings against the **exact same simulated users and scenarios**, materialize the resolved rows once and replay them:
+
+```bash
+# Offline (no model calls): materialize personas, themes, seeds, and probe inputs
+usersim simulate --locale en_US --num-rows 50 \
+  --probe-mix 'tool_calling=0.5,financial_services=0.5' \
+  --materialize-inputs --out rows.jsonl
+
+# Live: run each setup over the exact same rows
+usersim simulate --inputs rows.jsonl --models assistant_a.toml --out output/trajectories
+usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/trajectories
+```
+
+- Each unique setup gets its own run partition and per-probe `setup_fingerprint` (`usersim-inputs-v2`).
+- Every saved trajectory retains the stored row's identifier as `input_id` so two runs merge cleanly via `df_a.merge(df_b, on="input_id")`.
+- Re-running `--inputs` with the same setup automatically skips rows already saved in that run before making any model calls.
+
+## Useful Simulation Flags
+
+| Flag | Purpose |
+|---|---|
+| `--dry-run` | Resolve models, probe mix, assets, and persona status, then exit before any network call |
+| `--probe-option LABEL.SETTING=VALUE` | Pass validated settings to a probe (repeatable; e.g., `financial_services.tier_mix=0.3`) |
+| `--max-turns N` | Maximum user-assistant turns per conversation |
+| `--max-assistant-attempts N` | Judge-gated assistant resampling budget for synthetic data runs (`>1` rolls back and regenerates rejected turns on supported probes; see [Synthetic Data & Post-Training](/guides/synthetic-data)) |
+| `--no-assistant-judge` | Disable the per-turn in-sim assistant quality judge (changes reactive frustration, which then reacts only to response-shape checks rather than judge verdicts) |
+| `--no-store-reasoning` | Omit `reasoning_content` from saved trajectories and downstream exports |
+| `--no-skip-existing` | Start a new run partition instead of resuming the latest run under `--out` |
+| `--backend NAME` | Route execution through a built-in (`local`, `slurm`) or `usersim.backends` execution backend (default `slurm` when `--slurm-config` is set, else `local`) |
+| `--slurm-config PATH` | Portable Data Designer Slurm template (`.yaml` / `.json`); implies `--backend slurm` (see [Running on Slurm](/guides/slurm)) |
+| `--assets-dir PATH` | Pin asset resolution strictly to a custom directory for all probes in the run |
+
+## Scaling & Resumability
+
+NeMo User Sim is built on NeMo Data Designer's async task-queue execution engine so runs scale smoothly from 10-row smoke checks to large-scale multi-turn evaluation and synthetic data runs:
+
+- **Per-alias concurrency:** Tune `max_parallel_requests` independently on each row of your models TOML file (for example, higher concurrency against a self-hosted vLLM or NIM deployment alongside lower concurrency on a rate-limited frontier judge).
+- **Fault-tolerant resume:** Trajectories write atomically per locale under a file lock into Hive-partitioned Parquet (`run=<epoch>/locale=<X>/probe_family=<Y>/`). By default, re-running `usersim simulate` against the same `--out` directory resumes the latest run and skips rows already written.
+- **Bounded multi-turn context:** Context compression via `summary_model` condenses older long assistant replies during simulation so 6 to 12+ turn trajectories stay within token budgets while full verbatim messages are preserved on disk.
+- **Distributed execution on Slurm:** User Sim ships with built-in `--backend local` (in-process async) and `--backend slurm` (powered by Data Designer's optional `data-designer[slurm]` extension), plus `--export-builder` and `--import-slurm` for standalone Slurm workflows. See [Running on Slurm](/guides/slurm) for local vLLM serving, hosted CPU runs, and `array_tasks` horizontal sharding. External schedulers can also plug in via the `usersim.backends` entry-point group.

@@ -1,0 +1,95 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+"""Per-row state scoping in the simulator's column generator.
+
+A row installs context that applies for its own duration only. Anything it
+sets has to be restored on the way out, including when the row fails part
+way through, or whatever the engine runs next inherits it.
+"""
+
+from pathlib import Path
+
+import pytest
+
+from usersim.engine.config import ConversationSimulatorConfig
+from usersim.engine.core._assets import asset_search_path
+from usersim.engine.generator import ConversationSimulatorGenerator
+
+
+def _generator_without_resources(cfg: ConversationSimulatorConfig) -> ConversationSimulatorGenerator:
+    """Build a generator with no resource provider behind it.
+
+    The row then fails on the first model lookup, which is what these tests
+    want: the teardown path is the subject, not the simulation.
+    """
+    gen = ConversationSimulatorGenerator.__new__(ConversationSimulatorGenerator)
+    gen._config = cfg
+    return gen
+
+
+class TestRuntimeAssetsRoot:
+    """The per-row asset root must not outlive the row that set it."""
+
+    async def test_restored_after_a_row_fails(self, tmp_path: Path) -> None:
+        baseline = asset_search_path()
+        gen = _generator_without_resources(ConversationSimulatorConfig(name="conversation", assets_dir=str(tmp_path)))
+
+        with pytest.raises(Exception):
+            await gen.agenerate({})
+
+        assert asset_search_path() == baseline, (
+            "the row's asset root is still installed, so banks for whatever "
+            "runs next resolve against it instead of the configured root"
+        )
+
+    async def test_a_row_does_not_change_the_process_log_level(self) -> None:
+        """Verbosity belongs to the run, so a row must not raise it globally."""
+        import logging
+
+        engine_logger = logging.getLogger("usersim.engine")
+        before = engine_logger.level
+        engine_logger.setLevel(logging.WARNING)
+        try:
+            gen = _generator_without_resources(ConversationSimulatorConfig(name="conversation", verbosity=2))
+            # Resolve models so the row reaches the body; it then fails on the
+            # absent persona column, which is past the point of interest.
+            gen.get_model = lambda *a, **k: object()
+            with pytest.raises(Exception):
+                await gen.agenerate({})
+            assert engine_logger.level == logging.WARNING, (
+                "one row raised the process-wide log level, so every other row "
+                "in this process inherits it with no way back"
+            )
+        finally:
+            engine_logger.setLevel(before)
+
+    def test_the_code_sha_is_resolved_before_the_first_row(self) -> None:
+        """Resolving the SHA shells out to git, so it happens once, up front.
+
+        Left to the first row, that subprocess runs while a trajectory is in
+        flight, where it costs every row sharing the runtime rather than one.
+        """
+        from usersim.engine.core.provenance import get_code_sha
+
+        get_code_sha.cache_clear()
+        gen = _generator_without_resources(ConversationSimulatorConfig(name="conversation"))
+
+        gen._initialize()
+
+        assert get_code_sha.cache_info().currsize == 1, (
+            "the code SHA is still unresolved after setup, so the first row pays for the git call"
+        )
+
+    async def test_the_row_does_see_its_own_root(self, tmp_path: Path) -> None:
+        """Guards the test above: it must fail for the right reason."""
+        seen: list[Path] = []
+        gen = _generator_without_resources(ConversationSimulatorConfig(name="conversation", assets_dir=str(tmp_path)))
+        gen.get_model = lambda *a, **k: seen.append(asset_search_path()[0]) or (_ for _ in ()).throw(
+            RuntimeError("stop")
+        )
+
+        with pytest.raises(Exception):
+            await gen.agenerate({})
+
+        assert seen and seen[0] == tmp_path, f"row did not see its configured root, saw {seen}"

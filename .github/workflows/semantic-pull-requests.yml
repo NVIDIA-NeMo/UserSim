@@ -1,0 +1,16 @@
+# The PR title becomes the squashed commit subject, so this is what keeps the
+# history on main parseable and the changelog derivable.
+name: Validate PR title
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  semantic-pull-request:
+    uses: NVIDIA-NeMo/FW-CI-templates/.github/workflows/_semantic_pull_request.yml@17dcf368562a240ff315355e0dd38653b3c1405c # v1.16.3
