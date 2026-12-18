@@ -34,8 +34,8 @@ Both `usersim simulate` (including `--inputs`) and `usersim eval` support runnin
 
 | Flag | Purpose |
 |---|---|
-| `--backend NAME` | Execution backend: built-in `local` (default), built-in `slurm`, or an extension registered under `usersim.backends` |
-| `--slurm-config PATH` | Slurm run template (`.yaml` or `.json`) supplying `deployments`, `client`, `submission`, `array_tasks`, and `invocation` settings for `--backend slurm` |
+| `--backend NAME` | Execution backend: built-in `local` (default), built-in `slurm` (selected automatically when `--slurm-config` is passed), or an extension registered under `usersim.backends` |
+| `--slurm-config PATH` | Slurm run template (`.yaml` or `.json`); implies `--backend slurm`. Supplies `deployments`, `client`, `submission`, `array_tasks`, and `invocation` settings |
 | `--slurm-profile PATH` | Path to the Data Designer Slurm profile catalog (overrides `DATA_DESIGNER_SLURM_PROFILE_FILE`) |
 | `--slurm-cluster NAME` | Cluster name inside the Data Designer Slurm profile catalog |
 | `--wait` / `--poll-interval S` | Poll a remote backend every `S` seconds (default `15`) until completion and import outputs into `--out` |

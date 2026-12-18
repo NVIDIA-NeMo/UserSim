@@ -1,0 +1,41 @@
+schema_version: 1
+name: usersim-eval-vllm
+invocation:
+  resume: if_possible
+  model_concurrency:
+    evaluator_model: 64
+  run_config:
+    buffer_size: 32
+client:
+  cpus: 16
+# Serve `evaluator_model` locally via vLLM on Slurm so `usersim eval` runs with
+# zero hosted API calls or external keys. On a 4-GPU node with `tensor_parallel: 1`,
+# Data Designer launches 4 load-balanced replicas automatically.
+# Increase `tensor_parallel` if your evaluator checkpoint requires multiple GPUs per replica.
+deployments:
+  - model_alias: evaluator_model
+    # Hugging Face model ID or container-visible absolute checkpoint path.
+    model: /path/to/shared/models/gemma-4-31B-it
+    served_model_name: google/gemma-4-31b-it
+    server:
+      type: vllm
+      image:
+        name: vllm
+      startup_timeout: 15m
+      distributed_init_timeout: 10m
+      extra_args:
+        - --trust-remote-code
+        - --max-model-len
+        - "16384"
+        - --gpu-memory-utilization
+        - "0.85"
+        - --reasoning-parser
+        - gemma4
+    resources:
+      nodes: 1
+    topology:
+      tensor_parallel: 1
+      nodes_per_replica: 1
+submission:
+  job_name: usersim-eval
+  time_limit: "01:00:00"

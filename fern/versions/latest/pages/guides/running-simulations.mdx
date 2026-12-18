@@ -62,8 +62,8 @@ usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/traj
 | `--no-assistant-judge` | Disable the per-turn in-sim assistant quality judge (changes reactive frustration, which then reacts only to response-shape checks rather than judge verdicts) |
 | `--no-store-reasoning` | Omit `reasoning_content` from saved trajectories and downstream exports |
 | `--no-skip-existing` | Start a new run partition instead of resuming the latest run under `--out` |
-| `--backend NAME` | Route execution through a built-in (`local`, `slurm`) or `usersim.backends` execution backend (default `local`) |
-| `--slurm-config PATH` | Portable Data Designer Slurm template (`.yaml` / `.json`) for `--backend slurm` (see [Running on Slurm](/guides/slurm)) |
+| `--backend NAME` | Route execution through a built-in (`local`, `slurm`) or `usersim.backends` execution backend (default `slurm` when `--slurm-config` is set, else `local`) |
+| `--slurm-config PATH` | Portable Data Designer Slurm template (`.yaml` / `.json`); implies `--backend slurm` (see [Running on Slurm](/guides/slurm)) |
 | `--assets-dir PATH` | Pin asset resolution strictly to a custom directory for all probes in the run |
 
 ## Scaling & Resumability

@@ -3,11 +3,9 @@ title: "Running on Slurm"
 description: "Scale simulation and evaluation across Slurm clusters with Data Designer's optional Slurm extension, local vLLM serving, and horizontal sharding."
 ---
 
-NeMo User Sim runs on Slurm clusters through [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner)'s optional `data-designer[slurm]` extension. Because `conversation-simulator` and `trajectory-evaluator` are native Data Designer plugins, you can:
+NeMo User Sim runs on Slurm clusters through [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner)'s optional `data-designer[slurm]` extension. Because `conversation-simulator` and `trajectory-evaluator` are native Data Designer plugins, you can co-locate every model (`assistant_model`, `user_model`, `judge_model`, and `evaluator_model`) locally via vLLM on Slurm with durable attempt tracking, horizontal sharding, and result collection, and zero external API keys.
 
-- **Co-locate every model on Slurm (recommended for throughput):** serve `assistant_model`, `user_model`, and `judge_model` locally via vLLM in the same allocation (using `shared_node` on one multi-GPU node or dedicated nodes per deployment) with zero hosted API calls or external keys.
-- **Mix local and hosted models:** serve `assistant_model` locally on GPUs via vLLM while calling hosted endpoints for `user_model`, `judge_model`, and `evaluator_model`.
-- **Run hosted-only CPU jobs:** set `deployments: []` on a CPU partition when every model alias uses a hosted provider.
+If you want to call a hosted endpoint for specific roles instead (for example, a hosted `judge_model` or `evaluator_model`, or a hosted-only CPU run), omit those aliases from `deployments` (or set `deployments: []`) and configure their providers in Data Designer's provider catalog (see [Using Hosted or Non-Local Models](#using-hosted-or-non-local-models)).
 
 ## Prerequisites
 
@@ -63,9 +61,7 @@ For local vLLM serving, register a serving image once per workspace (an official
 data-designer slurm image add /path/to/vllm-openai.sqsh --kind serving --name vllm
 ```
 
-## 3. Configure Shared Personas and Hosted Providers
-
-### Shared Persona Datasets
+## 3. Place Shared Persona Datasets
 
 On compute nodes, Data Designer Slurm isolates `DATA_DESIGNER_HOME` in allocation-local scratch. Download the required persona datasets into a shared directory and bind it through `invocation.input_bindings.managed_assets_path`:
 
@@ -74,9 +70,11 @@ export DATA_DESIGNER_MANAGED_ASSETS_PATH="$DD_SLURM_WORKSPACE/managed-assets"
 data-designer download personas --locale en_US
 ```
 
-### Hosted Model Providers
+### Using Hosted or Non-Local Models
 
-Every model alias not listed under `deployments` resolves through Data Designer's provider catalog at `$DATA_DESIGNER_HOME/model_providers.yaml` (default: `~/.data-designer/model_providers.yaml`). Built-in providers (`nvidia`, `openai`, `openrouter`) are available automatically; declare custom OpenAI-compatible providers there using the environment variable name in `api_key`:
+Skip this subsection if every model alias in your run is served locally under `deployments`.
+
+Any model alias omitted from `deployments` (for example, a hosted `judge_model` or `evaluator_model`, or `deployments: []` for a hosted-only CPU run) resolves through Data Designer's provider catalog at `$DATA_DESIGNER_HOME/model_providers.yaml` (default: `~/.data-designer/model_providers.yaml`). Built-in providers (`nvidia`, `openai`, `openrouter`) are available automatically; declare custom OpenAI-compatible providers there using the environment variable name in `api_key`:
 
 ```yaml
 providers:
@@ -185,7 +183,7 @@ submission:
   time_limit: "01:00:00"
 ```
 
-In this 4-GPU single-node layout, `judge_model` gets 2 GPUs with `tensor_parallel: 1` (two load-balanced vLLM replicas) because inline quality and follow-up gates account for the largest share of per-episode calls. If your models require higher tensor parallelism or dedicated nodes, omit `shared_node` and `gpus_per_node` so each deployment receives its own node(s) in the same Slurm allocation. For mixed local-plus-hosted runs, keep only `assistant_model` under `deployments` (`docs/examples/slurm/slurm_local_vllm.yaml`).
+In this 4-GPU single-node layout, `judge_model` gets 2 GPUs with `tensor_parallel: 1` (two load-balanced vLLM replicas) because inline quality and follow-up gates account for the largest share of per-episode calls. If your models require higher tensor parallelism or dedicated nodes, omit `shared_node` and `gpus_per_node` so each deployment receives its own node(s) in the same Slurm allocation. Pass `--models docs/examples/slurm/models.toml` alongside `--slurm-config` so User Sim picks up sampling defaults, `max_tokens`, and omits optional `summary_model` (reusing `user_model` automatically). Passing `--slurm-config` selects `--backend slurm` automatically (you can also pass `--backend slurm` explicitly).
 
 Preview the compiled plan and rendered `#SBATCH` directives offline (no job submitted, no model calls):
 
@@ -195,7 +193,6 @@ usersim simulate \
   --locale en_US --num-rows 30 --max-turns 3 \
   --probe-mix identity_disclosure=1.0 \
   --models docs/examples/slurm/models.toml \
-  --backend slurm \
   --slurm-config docs/examples/slurm/slurm_collocated_vllm.yaml \
   --out output/trajectories \
   --dry-run
@@ -209,7 +206,6 @@ usersim simulate \
   --locale en_US --num-rows 30 --max-turns 3 \
   --probe-mix identity_disclosure=1.0 \
   --models docs/examples/slurm/models.toml \
-  --backend slurm \
   --slurm-config docs/examples/slurm/slurm_collocated_vllm.yaml \
   --out output/trajectories \
   --wait
@@ -260,7 +256,6 @@ usersim simulate \
 usersim simulate \
   --inputs multi_locale_inputs.jsonl \
   --models docs/examples/slurm/models.toml \
-  --backend slurm \
   --slurm-config docs/examples/slurm/slurm_collocated_vllm.yaml \
   --out output/trajectories
 ```
@@ -269,13 +264,17 @@ User Sim honors each stored row's `locale` inside the shared workers, writes eac
 
 ## 6. Evaluate and Render the Report
 
+Score the imported trajectories on Slurm using `docs/examples/slurm/slurm_eval_vllm.yaml` (serving `evaluator_model` locally via vLLM with 4 TP=1 replicas on a 4-GPU node, zero API keys required), then render the dashboard offline:
+
 ```bash
-# Live: score locally (or add --backend slurm --slurm-config docs/examples/slurm/slurm_hosted_cpu.yaml --wait)
+# Live: score trajectories on Slurm via local vLLM
 usersim eval \
   --trajectories output/trajectories \
   --models docs/examples/slurm/models.toml \
   --scorers identity_disclosure \
-  --out output/evaluations
+  --slurm-config docs/examples/slurm/slurm_eval_vllm.yaml \
+  --out output/evaluations \
+  --wait
 
 # Offline: render the capability dashboard
 usersim report \
@@ -308,6 +307,7 @@ usersim simulate --import-slurm "$DD_SLURM_WORKSPACE/runs/<slurm-run-id>" \
 
 ## Probe Notes for Slurm Allocations
 
+- **Plugin columns and `array_tasks`:** Use `array_tasks: {count, max_concurrent}` in `--slurm-config` with `--backend slurm`; User Sim automatically uses native Slurm arrays when the installed `data-designer[slurm]` supports plugin array opt-in (for non-shuffled seeds) and otherwise fans out into independent single-shard runs with Slurm `afterany` lane dependencies. When invoking `data-designer slurm execute` directly on a release without plugin-array opt-in, keep `array_tasks.count: 1`.
 - **Model alias scoping:** `ConversationSimulatorConfig.get_model_aliases()` requires `api_response_model` only when a probe in the run's mix declares `requires_api_response_model = True` (such as `tool_calling`). Exported and Slurm-submitted builders include only the aliases that the selected probes or evaluator judges actually use, so unrelated entries in `models.toml` do not require providers or keys.
 - **Compute-node environment isolation:** Data Designer Slurm forwards only Slurm runtime variables and declared provider or MCP secrets to client steps; `USERSIM_*` variables such as `USERSIM_ASSET_PATH` and `USERSIM_IDENTITY_DISCLOSURE_SPEC` are not forwarded. Pass custom asset directories or an extending `identity_disclosure/spec.yaml` layer via `--assets-dir /path/to/shared/assets`.
 - **`identity_disclosure` with local checkpoints:** On local vLLM deployments, Data Designer sets the client-visible model name to `served_model_name` (or `model` if unset). Set `served_model_name` to an identifier matching the expected developer family, or declare it in an extending `identity_disclosure/spec.yaml` under `--assets-dir` (see [Identity Disclosure](/probes/identity-disclosure)).

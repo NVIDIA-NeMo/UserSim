@@ -1,12 +1,14 @@
 # Minimal model configuration for an `identity_disclosure` Slurm run.
 #
-# Any alias listed under `deployments` in your Slurm template is rewritten by
-# Data Designer Slurm to an allocation-local vLLM endpoint with its model set
-# to `served_model_name`. When every simulator alias is co-located on Slurm
-# (`slurm_collocated_vllm.yaml`), no hosted provider or API key is required.
-# `summary_model` is omitted so User Sim reuses `user_model` automatically.
-# Any alias not listed under `deployments` (such as `user_model`/`judge_model`
-# with `slurm_local_vllm.yaml`) resolves through `$DATA_DESIGNER_HOME/model_providers.yaml`.
+# Every alias listed under `deployments` in `slurm_collocated_vllm.yaml` (simulate)
+# or `slurm_eval_vllm.yaml` (eval) is rewritten by Data Designer Slurm to an
+# allocation-local vLLM endpoint with its model set to `served_model_name`, so no
+# hosted provider or API key is required.
+#
+# This file still controls sampling defaults, `max_tokens`, and which optional
+# aliases are active (`summary_model` is omitted so User Sim reuses `user_model`
+# automatically). Any alias omitted from `deployments` resolves through
+# `$DATA_DESIGNER_HOME/model_providers.yaml` as a hosted model.
 
 models = [
   { alias = "user_model",      model = "google/gemma-4-31b-it",                provider = "nvidia", max_parallel_requests = 32, timeout = 300 },
