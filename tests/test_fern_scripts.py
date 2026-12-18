@@ -31,6 +31,8 @@ def _load_script(name: str):
 _LINKS = _load_script("check-internal-links.py")
 _PREVIEW = _load_script("serve-local-docs-preview.py")
 _GLOBE = _load_script("build-natural-earth-globe.py")
+_PUBLISHED = _load_script("fern-published-branch.py")
+_RELEASE = _load_script("fern-release-version.py")
 
 
 def _write_minimal_fern(root: Path, page_body: str = "# Welcome\n\n## Install\n") -> Path:
@@ -254,3 +256,95 @@ class TestBuildNaturalEarthGlobe:
         ring_literal = ind_line.split("rings: [")[1].split("]")[0].strip()
         decoded = _decode_ring(json.loads(ring_literal), _GLOBE.PRECISION)
         assert max(lat for _, lat in decoded) == pytest.approx(37.0)
+
+
+class TestFernReleaseAndPublishScripts:
+    def test_prepare_and_check_release_version(self, tmp_path: Path) -> None:
+        fern = _write_minimal_fern(tmp_path)
+        args = _RELEASE.build_parser().parse_args(["--root", str(fern), "prepare", "--version", "v0.4.0"])
+        assert args.func(args) == 0
+
+        assert (fern / "versions" / "v0.4.0.yml").is_file()
+        assert (fern / "versions" / "v0.4.0" / "pages" / "index.mdx").is_file()
+
+        check_args = _RELEASE.build_parser().parse_args(
+            ["--root", str(fern), "check", "--version", "0.4.0", "--require-latest-matches-release"]
+        )
+        assert check_args.func(check_args) == 0
+
+    def test_check_flags_future_as_of_version_in_frozen_snapshot(self, tmp_path: Path) -> None:
+        fern = _write_minimal_fern(tmp_path, "# Welcome\n\nAs of NeMo User Sim v0.5.0 this feature ships.\n")
+        prepare_args = _RELEASE.build_parser().parse_args(["--root", str(fern), "prepare", "--version", "v0.4.0"])
+        assert prepare_args.func(prepare_args) == 0
+
+        errors = _RELEASE.check_release(fern, "v0.4.0", require_latest_matches_release=True)
+        assert any("v0.5.0" in err for err in errors)
+
+    def test_sync_source_bootstraps_empty_published_branch_and_preserves_prior_releases(self, tmp_path: Path) -> None:
+        source_root = tmp_path / "source"
+        _write_minimal_fern(source_root, "# Welcome v0.4.0\n")
+        published_root = tmp_path / "website"
+        published_root.mkdir()
+
+        # First publish onto an empty (orphan) docs-website tree + freeze v0.4.0
+        sync1 = _PUBLISHED.build_parser().parse_args(
+            [
+                "sync-source",
+                "--source-root",
+                str(source_root),
+                "--published-root",
+                str(published_root),
+                "--metadata-source-repository",
+                "NVIDIA-NeMo/UserSim",
+                "--metadata-source-ref",
+                "v0.4.0",
+                "--metadata-source-sha",
+                "a" * 40,
+                "--metadata-release-tag",
+                "v0.4.0",
+                "--metadata-published-branch",
+                "docs-website",
+            ]
+        )
+        assert sync1.func(sync1) == 0
+        prep = _RELEASE.build_parser().parse_args(
+            ["--root", str(published_root / "fern"), "prepare", "--version", "v0.4.0", "--force"]
+        )
+        assert prep.func(prep) == 0
+
+        # Second publish from updated latest without a release tag must keep v0.4.0 intact
+        (source_root / "fern" / "versions" / "latest" / "pages" / "index.mdx").write_text(
+            "# Welcome Latest\n", encoding="utf-8"
+        )
+        sync2 = _PUBLISHED.build_parser().parse_args(
+            [
+                "sync-source",
+                "--source-root",
+                str(source_root),
+                "--published-root",
+                str(published_root),
+                "--metadata-source-repository",
+                "NVIDIA-NeMo/UserSim",
+                "--metadata-source-ref",
+                "refs/heads/main",
+                "--metadata-source-sha",
+                "b" * 40,
+                "--metadata-published-branch",
+                "docs-website",
+            ]
+        )
+        assert sync2.func(sync2) == 0
+
+        assert (published_root / "fern" / "versions" / "v0.4.0.yml").is_file()
+        assert (published_root / "fern" / "versions" / "v0.4.0" / "pages" / "index.mdx").read_text(
+            encoding="utf-8"
+        ) == "# Welcome v0.4.0\n"
+        assert (published_root / "fern" / "versions" / "latest" / "pages" / "index.mdx").read_text(
+            encoding="utf-8"
+        ) == "# Welcome Latest\n"
+        docs_text = (published_root / "fern" / "docs.yml").read_text(encoding="utf-8")
+        assert "slug: v0.4.0" in docs_text
+        assert "slug: latest" in docs_text
+        meta = json.loads((published_root / "fern" / "publish-metadata.json").read_text(encoding="utf-8"))
+        assert meta["action"] == "latest-sync"
+        assert meta["source"]["sha"] == "b" * 40
