@@ -171,6 +171,7 @@ probe draws a persona's opening from. The file format is in the
 | `EvidenceSource` | One probe, scorer and set of axes a capability reads |
 | `ALL_PROBES` | The probe an `EvidenceSource` names to read the rows of every probe |
 | `AssetDomain` | A domain `usersim gen-assets` can build banks for |
+| `load_models_config` | Read a User Sim models TOML for use with the Data Designer model and provider helpers |
 | `to_model_configs` | The Data Designer model configs for the models an asset domain receives |
 | `to_data_designer_kwargs` | The `DataDesigner` keyword arguments for those models' providers |
 | `require_aliases` | Raises a configuration error naming the aliases a domain needs that the models lack |

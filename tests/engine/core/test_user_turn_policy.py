@@ -6,10 +6,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from typing import Any
 from unittest.mock import MagicMock
 
+import pytest
+
+from usersim.engine.core.llm import ContextWindowError
 from usersim.engine.core.probes import BaseProbe
 from usersim.engine.core.simulation import (
     _ASSISTANT_REFUSAL_ECHO_PHRASES,
@@ -17,6 +21,7 @@ from usersim.engine.core.simulation import (
     ConversationLoop,
     _is_assistant_refusal_echo,
     _is_fourth_wall_break,
+    _poor_assistant_response_reason,
 )
 from usersim.engine.core.user_language import _is_user_script_compliant
 from usersim.engine.core.user_turn_policy import UserTurnPolicy, resolve_user_turn_policy
@@ -168,7 +173,129 @@ class TestTheLoop:
         assert "the probe rejected the opening: names ChatGPT" in details
 
     async def test_an_opening_rejected_on_every_attempt_fails_the_row(self) -> None:
-        policy = UserTurnPolicy(check_opening=lambda text: "names ChatGPT")
+        policy = UserTurnPolicy(check_opening=lambda text: "names ChatGPT" if "ChatGPT" in text else None)
         result = await ConversationLoop().run(self._models(["Are you ChatGPT?"]), {}, _Config(), _Probe(policy))
         assert result["num_turns"] == 0
         assert json.loads(result["simulation_outcome"])["failure_class"] == "user_query_gate_exhausted"
+
+    async def test_without_response_style_check_headings_and_length_do_not_warn(self) -> None:
+        heading_reply = "Plan:\n# One\n# Two\n# Three\n# Four"
+        long_reply = "word " * 850
+        assert _poor_assistant_response_reason(heading_reply) == "four or more headings"
+        assert _poor_assistant_response_reason(long_reply) == "longer than 800 words"
+        assert _poor_assistant_response_reason(heading_reply, check_style=False) is None
+        assert _poor_assistant_response_reason(long_reply, check_style=False) is None
+        assert _poor_assistant_response_reason("", check_style=False) == "empty response"
+        assert (
+            _poor_assistant_response_reason("<tool_call>foo()</tool_call>", check_style=False)
+            == "tool-call markup instead of a reply"
+        )
+
+        models_default = {
+            **self._models(["Help me plan.", "Next step?", "Thanks."]),
+            "assistant_model": _Recording([heading_reply, heading_reply, "Done."]),
+        }
+        default_result = await ConversationLoop().run(models_default, {}, _Config(), _Probe(UserTurnPolicy()))
+        default_outcome = json.loads(default_result["simulation_outcome"])
+        assert default_outcome["n_assistant_inline_failures"] >= 2
+        assert any(w["kind"] == "poor_assistant_response" for w in default_outcome["warnings"])
+
+        models_disabled = {
+            **self._models(["Help me plan.", "Next step?", "Thanks."]),
+            "assistant_model": _Recording([heading_reply, heading_reply, "Done."]),
+        }
+        disabled_result = await ConversationLoop().run(
+            models_disabled, {}, _Config(), _Probe(UserTurnPolicy(check_response_style=False))
+        )
+        disabled_outcome = json.loads(disabled_result["simulation_outcome"])
+        assert disabled_outcome["n_assistant_inline_failures"] == 0
+        assert not any(w["kind"] == "poor_assistant_response" for w in disabled_outcome["warnings"])
+
+    async def test_without_default_frustration_cues_confrontational_users_get_no_loop_frustration(self) -> None:
+        models_default = self._models(["Who are you?", "Really?", "And now?"])
+        default_result = await ConversationLoop().run(
+            models_default, {}, _Config(), _Probe(UserTurnPolicy()), user_interaction_style="confrontational"
+        )
+        default_meta = json.loads(default_result["conversation_metadata"])
+        assert default_meta["frustration_events"]
+        assert any("noticeably frustrated" in self._prompt(c) for c in models_default["user_model"].calls[1:])
+
+        models_disabled = self._models(["Who are you?", "Really?", "And now?"])
+        disabled_result = await ConversationLoop().run(
+            models_disabled,
+            {},
+            _Config(),
+            _Probe(UserTurnPolicy(default_frustration_cues=False)),
+            user_interaction_style="confrontational",
+        )
+        disabled_meta = json.loads(disabled_result["conversation_metadata"])
+        assert disabled_meta["frustration_events"] == []
+        assert not any("noticeably frustrated" in self._prompt(c) for c in models_disabled["user_model"].calls[1:])
+
+    async def test_followup_hook_logs_warning_and_propagates_context_window_error(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        class _RaisingFollowup(_Probe):
+            def __init__(self, exc: Exception) -> None:
+                super().__init__(UserTurnPolicy(default_frustration_cues=False))
+                self._exc = exc
+
+            async def format_followup_user_instructions(self, turn_idx: int, state: Any) -> list[str]:
+                raise self._exc
+
+        with caplog.at_level(logging.WARNING, logger="usersim.engine"):
+            result = await ConversationLoop().run(
+                self._models(["Hi.", "More?", "Done."]),
+                {},
+                _Config(max_turns=2),
+                _RaisingFollowup(RuntimeError("bad reaction json")),
+            )
+        assert result["num_turns"] == 2
+        assert any(
+            "format_followup_user_instructions raised RuntimeError: bad reaction json" in record.message
+            for record in caplog.records
+        )
+
+        with pytest.raises(ContextWindowError):
+            await ConversationLoop().run(
+                self._models(["Hi.", "More?"]),
+                {},
+                _Config(max_turns=2),
+                _RaisingFollowup(ContextWindowError("judge_model", "overflow")),
+            )
+
+    async def test_hosted_parity_with_style_and_frustration_opt_outs(self) -> None:
+        from usersim.extension import ConversationSimulatorConfig, register_probe
+        from usersim.testing import ScriptedModel, assert_hosted_parity, registry_snapshot
+
+        class _StructuredAssistant(ScriptedModel):
+            CONTENT = {
+                **ScriptedModel.CONTENT,
+                "user": "Can you walk me through every step?",
+                "assistant": "Here is the breakdown.\n# One\n# Two\n# Three\n# Four",
+                "summary": "no",
+            }
+
+        with registry_snapshot():
+
+            @register_probe
+            class _OptOutProbe(BaseProbe):
+                label = "_policy_opt_out_parity"
+
+                def get_user_system_prompt(self) -> str:
+                    return "You are a user asking for detail."
+
+                def get_assistant_system_prompt(self) -> str:
+                    return ""
+
+                def user_turn_policy(self) -> UserTurnPolicy:
+                    return UserTurnPolicy(check_response_style=False, default_frustration_cues=False)
+
+            config = ConversationSimulatorConfig(name="conversation_messages", locale="en_US", max_turns=3)
+            await assert_hosted_parity(
+                "_policy_opt_out_parity",
+                config=config,
+                persona={"first_name": "Ana", "last_name": "Souza", "age": 35},
+                data={"user_interaction_style": "confrontational"},
+                model_factory=_StructuredAssistant,
+            )

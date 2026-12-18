@@ -17,10 +17,32 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import hashlib
+import json
 import logging
+import math
 from pathlib import Path
 
 logger = logging.getLogger("usersim.cli.select")
+
+
+def _required_axis_floor(argument: str) -> tuple[str, float]:
+    from usersim.taxonomy.eval_cell import axis_scale
+
+    axis, sep, value = argument.partition("=")
+    axis = axis.strip()
+    if not sep or not axis:
+        raise argparse.ArgumentTypeError("expected AXIS=FLOOR")
+    try:
+        floor = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected AXIS=FLOOR") from None
+    scale = axis_scale(axis)
+    lower, upper = (0, 1) if scale == "rate" else (1, 5)
+    if not math.isfinite(floor) or not lower <= floor <= upper:
+        hint = " (0-1 rate axes end with '_rate' or start with 'language.', 'shape.', or 'refusal.')"
+        raise argparse.ArgumentTypeError(f"expected a finite floor from {lower} to {upper} for {axis!r}{hint}")
+    return axis, floor
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -70,6 +92,18 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         type=str,
         default="generous",
         help="Selection profile: generous or strict (default: generous).",
+    )
+    p.add_argument(
+        "--require-axis-floor",
+        type=_required_axis_floor,
+        action="append",
+        default=[],
+        metavar="AXIS=FLOOR",
+        help=(
+            "Require a numeric score at or above FLOOR on its native scale "
+            "(0-1 for rate axes ending in '_rate', 1-5 otherwise); missing scores "
+            "drop the row. Repeat to require several axes."
+        ),
     )
     p.add_argument(
         "--min-turns",
@@ -185,6 +219,11 @@ def _resolve_profile(args: argparse.Namespace):
         overrides["min_turns"] = int(args.min_turns)
     if args.holdout_fraction is not None:
         overrides["holdout_fraction"] = float(args.holdout_fraction)
+    required = dict(getattr(args, "require_axis_floor", ()))
+    if required:
+        floors = {**profile.required_axis_floors, **required}
+        signature = hashlib.sha256(json.dumps(floors, sort_keys=True).encode()).hexdigest()[:12]
+        overrides.update(name=f"{profile.name}-required-{signature}", required_axis_floors=floors)
     if overrides:
         profile = dataclasses.replace(profile, **overrides)
     return profile
@@ -240,6 +279,8 @@ def run(args: argparse.Namespace) -> int:
         print(f"  run:           {args.run or 'latest'}")
         print(f"  profile:       {profile.label()}")
         print(f"  axis_floors:   {dict(profile.axis_floors)}")
+        if profile.required_axis_floors:
+            print(f"  required_axis_floors: {dict(profile.required_axis_floors)}")
         print(f"  min_turns:     {profile.min_turns}")
         print(f"  holdout:       {profile.holdout_fraction}")
         print(f"  max_records:   {max_records if max_records is not None else 'all'}")

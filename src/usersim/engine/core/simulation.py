@@ -460,13 +460,13 @@ _QUESTION_MARK = re.compile(r"[?？؟]")
 _TOOL_CALL_MARKUP = re.compile(r"<tool_call>|<function=[\w.\-]+>|\[TOOL_CALLS\]")
 
 
-def _poor_assistant_response_reason(content: str) -> str | None:
+def _poor_assistant_response_reason(content: str, *, check_style: bool = True) -> str | None:
     """Why a reply would frustrate a real user, or None when nothing stands out.
 
     Flags a reply that is empty, that is tool-call markup rather than an
-    answer, that runs past 800 words, or that has four or more headings.
-    This supplements the judge-based failure tracking so frustration reacts
-    to actual assistant behavior.
+    answer, or (when ``check_style`` is True) that runs past 800 words or has
+    four or more headings. This supplements the judge-based failure tracking
+    so frustration reacts to actual assistant behavior.
 
     Words are counted by ``_word_count``, which is comparable across
     languages, so 800 words means about the same length in every locale.
@@ -475,6 +475,8 @@ def _poor_assistant_response_reason(content: str) -> str | None:
         return "empty response"
     if _TOOL_CALL_MARKUP.search(content):
         return "tool-call markup instead of a reply"
+    if not check_style:
+        return None
     if _word_count(content) > 800:
         return "longer than 800 words"
     if content.count("\n#") >= 4:
@@ -1422,7 +1424,7 @@ class ConversationLoop:
                 summary = ""
 
             # 3e. Check assistant response quality (heuristic: format/length)
-            poor_reason = _poor_assistant_response_reason(synthesis_content)
+            poor_reason = _poor_assistant_response_reason(synthesis_content, check_style=policy.check_response_style)
             if poor_reason is not None:
                 state.assistant_failures += 1
                 state.outcome.inc_assistant_inline_failures()
@@ -1561,8 +1563,10 @@ class ConversationLoop:
                         turn_idx + 1,
                         state,
                     )
+                except ContextWindowError:
+                    raise
                 except Exception as e:
-                    logger.debug(
+                    logger.warning(
                         f"  |-- {probe.label}: "
                         f"format_followup_user_instructions raised "
                         f"{type(e).__name__}: {e}; skipping extras"
@@ -1913,22 +1917,23 @@ class ConversationLoop:
             )
 
             # 3j. Compute frustration for the NEXT turn's follow-up.
-            frustration_level = compute_frustration_level(
-                style=user_interaction_style,
-                turn_idx=turn_idx,
-                assistant_failures=state.assistant_failures,
-                patience=patience,
-                max_turns=cfg.max_turns,
-            )
-            pending_frustration = get_frustration_prompt(frustration_level)
-            if pending_frustration:
-                state.metadata["frustration_events"].append(
-                    {
-                        "turn_idx": turn_idx,
-                        "level": frustration_level,
-                        "assistant_failures": state.assistant_failures,
-                    }
+            if policy.default_frustration_cues:
+                frustration_level = compute_frustration_level(
+                    style=user_interaction_style,
+                    turn_idx=turn_idx,
+                    assistant_failures=state.assistant_failures,
+                    patience=patience,
+                    max_turns=cfg.max_turns,
                 )
+                pending_frustration = get_frustration_prompt(frustration_level)
+                if pending_frustration:
+                    state.metadata["frustration_events"].append(
+                        {
+                            "turn_idx": turn_idx,
+                            "level": frustration_level,
+                            "assistant_failures": state.assistant_failures,
+                        }
+                    )
 
             state.messages.append({"role": "user", "content": follow_up})
 

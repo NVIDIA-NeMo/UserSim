@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Mapping
 
 from usersim.engine.config import MODEL_ASSISTANT, MODEL_USER
+from usersim.engine.core._assets import runtime_assets_dir_scope
 from usersim.engine.core.behavioral import (
     compute_behavioral_profile,
     compute_disclosure_style,
@@ -265,17 +266,18 @@ def construct_probe_episode(
     probe_cls = resolve_probe(preamble.probe_type)
     set_up_row = dict(preamble.data)
     try:
-        probe = probe_cls(
-            persona=preamble.persona,
-            locale=preamble.locale,
-            language=preamble.language,
-            models=dict(models),
-            cfg=config,
-            provenance=resolved_provenance,
-            profile=preamble.behavioral_profile,
-            data=preamble.data,
-            outcome_builder=outcome,
-        )
+        with runtime_assets_dir_scope(config.assets_dir):
+            probe = probe_cls(
+                persona=preamble.persona,
+                locale=preamble.locale,
+                language=preamble.language,
+                models=dict(models),
+                cfg=config,
+                provenance=resolved_provenance,
+                profile=preamble.behavioral_profile,
+                data=preamble.data,
+                outcome_builder=outcome,
+            )
     except (KeyError, ValueError, json.JSONDecodeError, BankLoadError) as error:
         raise EpisodeConstructionError(preamble, error, set_up_row=set_up_row) from error
     return ConstructedEpisode(preamble=preamble, probe=probe, outcome=outcome, set_up_row=set_up_row)

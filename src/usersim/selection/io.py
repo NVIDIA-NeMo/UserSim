@@ -183,8 +183,9 @@ def resolve_generation_model(
 
 def _profile_to_dict(profile: SelectionProfile) -> dict[str, Any]:
     d = dataclasses.asdict(profile)
-    # axis_floors is a Mapping; ensure plain dict for JSON.
+    # Ensure the floor mappings serialize as plain JSON objects.
     d["axis_floors"] = dict(profile.axis_floors)
+    d["required_axis_floors"] = dict(profile.required_axis_floors)
     return d
 
 

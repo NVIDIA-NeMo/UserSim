@@ -20,11 +20,16 @@ drift from what the report measures.
 is the part that matters: an export whose selection criteria are not
 inspectable is not reproducible.
 
-Two behaviors to be aware of when reading results:
+When reading results, inspect the profile's score and evidence requirements:
 
-- A row whose required scorer errored is recorded with a soft reason and can
-  still pass. Treat required-evidence absence as a reason to look, not as a
-  pass.
+- Regular `axis_floors` apply only when an axis is present on a row. A row
+  whose required scorer errored is recorded with a soft reason and can still
+  pass. Treat required-evidence absence as a reason to look, not as a pass.
+- Pass `--require-axis-floor AXIS=FLOOR` (or set `required_axis_floors` on a
+  `SelectionProfile`) to require a valid numeric score at or above the floor on
+  its native scale (0 to 1 for rate axes, 1 to 5 otherwise). Missing scores and
+  values below the floor both drop the row. Repeat the flag to require several
+  axes; the CLI namespaces the output directory by profile and required floors.
 - An evaluation cache hit whose envelope matches is recorded as skipped, and
   profiles that set `require_eval_present` drop those rows rather than counting
   them as evidence.

@@ -111,7 +111,12 @@ if TYPE_CHECKING:
     from usersim.engine.core.user_turn_policy import UserTurn, UserTurnPolicy
     from usersim.engine.errors import ConfigError
     from usersim.engine.evaluator.scorers import ScorerFn, ScorerRegistrationError, register_scorer
-    from usersim.engine.models_file import require_aliases, to_data_designer_kwargs, to_model_configs
+    from usersim.engine.models_file import (
+        load_models_config,
+        require_aliases,
+        to_data_designer_kwargs,
+        to_model_configs,
+    )
     from usersim.taxonomy.capabilities import ALL_PROBES, CapabilityDefinition, EvidenceSource
 
 __all__ = [
@@ -222,6 +227,7 @@ __all__ = [
     "JobHandle",
     "JobSpec",
     "JobStatus",
+    "load_models_config",
     "require_aliases",
     "ConfigError",
     "to_data_designer_kwargs",
@@ -235,7 +241,12 @@ __all__ = [
 #: The module each public name is defined in, by module.
 _EXPORTS: dict[str, tuple[str, ...]] = {
     "usersim.asset_gen.registry": ("AssetDomain",),
-    "usersim.engine.models_file": ("require_aliases", "to_data_designer_kwargs", "to_model_configs"),
+    "usersim.engine.models_file": (
+        "load_models_config",
+        "require_aliases",
+        "to_data_designer_kwargs",
+        "to_model_configs",
+    ),
     "usersim.engine.config": ("MODEL_ASSISTANT", "MODEL_JUDGE", "MODEL_USER", "ConversationSimulatorConfig"),
     "usersim.engine.core._assets": ("asset_roots_in_use", "probe_asset_roots", "probe_assets_dir"),
     "usersim.engine.core.backends": ("ExecutionBackend", "JobHandle", "JobSpec", "JobStatus"),
