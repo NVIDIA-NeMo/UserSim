@@ -43,6 +43,9 @@ navigation:
       - page: Running Simulations
         slug: running-simulations
         path: ./latest/pages/guides/running-simulations.mdx
+      - page: Running on Slurm
+        slug: slurm
+        path: ./latest/pages/guides/slurm.mdx
       - page: Synthetic Data & Post-Training
         slug: synthetic-data
         path: ./latest/pages/guides/synthetic-data.mdx

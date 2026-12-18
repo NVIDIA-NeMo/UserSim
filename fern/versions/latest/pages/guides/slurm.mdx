@@ -1,0 +1,226 @@
+---
+title: "Running on Slurm"
+description: "Scale simulation and evaluation across Slurm clusters with Data Designer's optional Slurm extension, local vLLM serving, and horizontal sharding."
+---
+
+NeMo User Sim runs on Slurm clusters through [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner)'s optional `data-designer[slurm]` extension. Because `conversation-simulator` and `trajectory-evaluator` are native Data Designer plugins, you can serve `assistant_model` locally on GPU nodes with vLLM while calling hosted endpoints for `user_model`, `judge_model`, and `evaluator_model`, or run hosted-only workloads on CPU partitions (`deployments: []`).
+
+## Prerequisites
+
+- Python 3.11 or later on a shared filesystem visible at the same absolute path from the submit host and compute nodes.
+- Slurm CLI tools on the submit host (`sbatch`, `squeue`, `sacct`, `scancel`, `scontrol`, `sinfo`) and on compute nodes (`srun`, `scancel`, `scontrol`).
+- Enroot 3.5 or later on compute nodes when serving models locally with vLLM (not required for hosted-only CPU runs).
+- Nemotron-Personas datasets downloaded into a shared `managed-assets/datasets/` directory (see [Personas & Behavior](/concepts/personas)).
+
+## 1. Create a Shared Non-Editable Environment
+
+Data Designer Slurm records the submit environment's exact Python executable and installed package inventory and verifies them on the compute node. It requires `pip` in the environment, matching versions across all four `data-designer*` distributions, and **no editable or directory installs**.
+
+```bash
+# Offline setup on shared storage
+export DD_SLURM_WORKSPACE=/path/to/shared/usersim-slurm
+mkdir -p "$DD_SLURM_WORKSPACE/config" "$DD_SLURM_WORKSPACE/envs"
+
+python3 -m venv "$DD_SLURM_WORKSPACE/envs/control"
+source "$DD_SLURM_WORKSPACE/envs/control/bin/activate"
+python -m pip install --upgrade pip
+python -m pip install "usersim>=0.4.0" "data-designer[slurm]>=1.1.0,<2"
+
+# Verify offline
+usersim smoke
+data-designer slurm --help
+```
+
+When testing a local checkout of `usersim`, build a wheel (`uv build --wheel -o dist`) and install the `.whl` file into the shared environment rather than using `pip install -e .` or `uv sync`.
+
+## 2. Initialize a Cluster Profile and Serving Image
+
+```bash
+# Offline profile initialization and validation
+export DATA_DESIGNER_SLURM_PROFILE_FILE="$DD_SLURM_WORKSPACE/config/slurm-profiles.yml"
+
+data-designer slurm profile init \
+  --profile-file "$DATA_DESIGNER_SLURM_PROFILE_FILE" \
+  --cluster primary \
+  --workspace-root "$DD_SLURM_WORKSPACE" \
+  --image-build-partition cpu \
+  --account your-account \
+  --partition gpu
+
+data-designer slurm profile validate
+```
+
+If local vLLM deployments load model weights from shared storage, add that directory under `container_mounts` in `slurm-profiles.yml` (keeping mount targets disjoint from `/run/data-designer-slurm`).
+
+For local vLLM serving, register a serving image once per workspace (an official versioned vLLM tag or an existing `.sqsh` file):
+
+```bash
+# Submits a CPU Slurm job to inspect/import the serving image
+data-designer slurm image add /path/to/vllm-openai.sqsh --kind serving --name vllm
+```
+
+## 3. Configure Shared Personas and Hosted Providers
+
+### Shared Persona Datasets
+
+On compute nodes, Data Designer Slurm isolates `DATA_DESIGNER_HOME` in allocation-local scratch. Download the required persona datasets into a shared directory and bind it through `invocation.input_bindings.managed_assets_path`:
+
+```bash
+export DATA_DESIGNER_MANAGED_ASSETS_PATH="$DD_SLURM_WORKSPACE/managed-assets"
+data-designer download personas --locale en_US
+```
+
+### Hosted Model Providers
+
+Every model alias not listed under `deployments` resolves through Data Designer's provider catalog at `$DATA_DESIGNER_HOME/model_providers.yaml` (default: `~/.data-designer/model_providers.yaml`). Built-in providers (`nvidia`, `openai`, `openrouter`) are available automatically; declare custom OpenAI-compatible providers there using the environment variable name in `api_key`:
+
+```yaml
+providers:
+  - name: my-hosted-provider
+    endpoint: https://models.example/v1
+    provider_type: openai
+    api_key: MY_PROVIDER_API_KEY
+```
+
+Export the referenced key (`export MY_PROVIDER_API_KEY=...`) in the submit shell before submitting. Credentials are forwarded only at runtime and are never written to persisted plans or scripts.
+
+## 4. Run `usersim simulate` with `--backend slurm`
+
+Create a portable Slurm template (see `docs/examples/slurm/slurm_local_vllm.yaml` in the repository for a full `identity_disclosure` example):
+
+```yaml
+schema_version: 1
+name: usersim-identity
+invocation:
+  model_concurrency:
+    assistant_model: 8
+    user_model: 8
+    judge_model: 8
+  input_bindings:
+    managed_assets_path: /path/to/shared/usersim-slurm/managed-assets
+client:
+  cpus: 8
+deployments:
+  - model_alias: assistant_model
+    model: /path/to/shared/models/my-model
+    served_model_name: nvidia/nemotron-3.5-lightning-30b-a3b
+    server:
+      type: vllm
+      image:
+        name: vllm
+      startup_timeout: 15m
+      distributed_init_timeout: 10m
+      extra_args:
+        - --trust-remote-code
+        - --max-model-len
+        - "16384"
+    resources:
+      nodes: 1
+    topology:
+      tensor_parallel: 4
+      nodes_per_replica: 1
+submission:
+  job_name: usersim-identity
+  time_limit: "01:00:00"
+```
+
+Preview the compiled plan and rendered `#SBATCH` directives offline (no job submitted, no model calls):
+
+```bash
+# Offline dry run
+usersim simulate \
+  --locale en_US --num-rows 30 --max-turns 3 \
+  --probe-mix identity_disclosure=1.0 \
+  --models docs/examples/slurm/models.toml \
+  --backend slurm \
+  --slurm-config docs/examples/slurm/slurm_local_vllm.yaml \
+  --out output/trajectories \
+  --dry-run
+```
+
+Submit and wait for completion (live cluster job and model calls), importing canonical shard winners into `output/trajectories/run=<id>/` automatically:
+
+```bash
+# Live Slurm run (blocks until completion and imports)
+usersim simulate \
+  --locale en_US --num-rows 30 --max-turns 3 \
+  --probe-mix identity_disclosure=1.0 \
+  --models docs/examples/slurm/models.toml \
+  --backend slurm \
+  --slurm-config docs/examples/slurm/slurm_local_vllm.yaml \
+  --out output/trajectories \
+  --wait
+```
+
+Omit `--wait` to submit and disconnect immediately. `usersim simulate` writes a batch manifest under `output/trajectories/.slurm_batches/` and prints the single offline `--import-slurm` command to run once the jobs finish:
+
+```bash
+# Check status and import offline once complete
+data-designer slurm status <slurm-run-id>
+usersim simulate --import-slurm output/trajectories/.slurm_batches/<batch-id>.json \
+  --models docs/examples/slurm/models.toml \
+  --out output/trajectories
+```
+
+`--import-slurm` accepts a batch manifest `.json`, a managed Data Designer Slurm run directory, a `merge-output/` directory, or a `.parquet` file. If any shard lacks a canonical winner, it fails closed and prints the `status` and `retry` commands for every unfinished shard.
+
+The same `--backend slurm` and `--import-slurm` workflow also supports stored rows (`usersim simulate --inputs rows.jsonl --backend slurm ...`), preserving `input_id`, setup-fingerprinted `trajectory_id`, and stored-run resume semantics.
+
+## 5. Scaling Large Runs with `array_tasks`
+
+Add Data Designer Slurm's standard `array_tasks` block to your `--slurm-config` to split a large run across multiple allocations and cap concurrent jobs:
+
+```yaml
+array_tasks:
+  count: 10
+  max_concurrent: 4
+```
+
+- When the installed `data-designer[slurm]` release supports plugin columns in native Slurm arrays (`array_tasks.shardable_plugin_column_types`) and the run does not use a shuffled seed table, `SlurmBackend` delegates directly to one native Slurm array job.
+- On `data-designer[slurm]` releases without native plugin-array support (and for probes with shuffled seed tables such as `tool_calling`), `SlurmBackend` transparently fans out into `count` independent single-shard runs (slicing ordered seed tables for `--inputs` and `eval`) and enforces `max_concurrent` inside Slurm via `afterany` lane dependencies so you can disconnect immediately after submission.
+- For large multi-turn shards that may approach your partition's wall-time limit, set `invocation.resume: if_possible` and a smaller `invocation.run_config.buffer_size` (for example `64` or `128`, instead of Data Designer Slurm's default `16384`) so completed batches checkpoint regularly for `data-designer slurm retry`.
+
+## 6. Evaluate and Render the Report
+
+```bash
+# Live: score locally (or add --backend slurm --slurm-config docs/examples/slurm/slurm_hosted_cpu.yaml --wait)
+usersim eval \
+  --trajectories output/trajectories \
+  --models docs/examples/slurm/models.toml \
+  --scorers identity_disclosure \
+  --out output/evaluations
+
+# Offline: render the capability dashboard
+usersim report \
+  --trajectories output/trajectories \
+  --evaluations output/evaluations \
+  --out output/report
+```
+
+## Standalone `data-designer slurm` Workflow
+
+To drive `data-designer slurm` directly (for example to run `data-designer slurm benchmark run`), export a standalone builder YAML containing only the model aliases the run uses:
+
+```bash
+# Offline: export scoped builder.yaml
+usersim simulate \
+  --locale en_US --max-turns 3 \
+  --probe-mix identity_disclosure=1.0 \
+  --models docs/examples/slurm/models.toml \
+  --export-builder builder.yaml
+
+# Drive Data Designer Slurm directly, then import winners back into User Sim
+data-designer slurm execute run.yaml --dry-run
+data-designer slurm execute run.yaml
+usersim simulate --import-slurm "$DD_SLURM_WORKSPACE/runs/<slurm-run-id>" \
+  --models docs/examples/slurm/models.toml \
+  --out output/trajectories
+```
+
+`usersim eval` exposes the same `--export-builder` and `--import-slurm` flags. See `docs/examples/slurm/run_identity_disclosure.py` for a programmatic Python example using `DataDesignerSlurmConfigBuilder`.
+
+## Probe Notes for Slurm Allocations
+
+- **Model alias scoping:** `ConversationSimulatorConfig.get_model_aliases()` requires `api_response_model` only when a probe in the run's mix declares `requires_api_response_model = True` (such as `tool_calling`). Exported and Slurm-submitted builders include only the aliases that the selected probes or evaluator judges actually use, so unrelated entries in `models.toml` do not require providers or keys.
+- **Compute-node environment isolation:** Data Designer Slurm forwards only Slurm runtime variables and declared provider or MCP secrets to client steps; `USERSIM_*` variables such as `USERSIM_ASSET_PATH` and `USERSIM_IDENTITY_DISCLOSURE_SPEC` are not forwarded. Pass custom asset directories or an extending `identity_disclosure/spec.yaml` layer via `--assets-dir /path/to/shared/assets`.
+- **`identity_disclosure` with local checkpoints:** On local vLLM deployments, Data Designer sets the client-visible model name to `served_model_name` (or `model` if unset). Set `served_model_name` to an identifier matching the expected developer family, or declare it in an extending `identity_disclosure/spec.yaml` under `--assets-dir` (see [Identity Disclosure](/probes/identity-disclosure)).

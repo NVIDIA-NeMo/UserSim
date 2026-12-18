@@ -28,6 +28,20 @@ Every command below is invoked via `usersim <subcommand>` (or `uv run usersim <s
 - **`--dry-run`:** Available on `panel`, `simulate`, `eval`, `rescore`, `select`, and `gen-assets`; resolves the plan and exits before modifying outputs or making network calls.
 - **`--model MODEL_ID` and `--max-parallel N`:** Override the generation/judge model and concurrency on `gen-assets` and `evaluate-assets`.
 
+## Slurm and Builder Flags (`simulate`, `eval`)
+
+Both `usersim simulate` (including `--inputs`) and `usersim eval` support running on Slurm via `data-designer[slurm]` as well as exporting standalone Data Designer builders and importing completed Slurm outputs (see [Running on Slurm](/guides/slurm)):
+
+| Flag | Live LLM Calls | Purpose |
+|---|:---:|---|
+| `--backend NAME` | depends | Execution backend: built-in `local` (default), built-in `slurm`, or an extension registered under `usersim.backends` |
+| `--slurm-config PATH` | **Yes** | Slurm run template (`.yaml` or `.json`) supplying `deployments`, `client`, `submission`, `array_tasks`, and `invocation` settings for `--backend slurm` |
+| `--slurm-profile PATH` | No | Path to the Data Designer Slurm profile catalog (overrides `DATA_DESIGNER_SLURM_PROFILE_FILE`) |
+| `--slurm-cluster NAME` | No | Cluster name inside the Data Designer Slurm profile catalog |
+| `--wait` / `--poll-interval S` | n/a | Poll a remote backend every `S` seconds (default `15`) until completion and import outputs into `--out` |
+| `--export-builder PATH` | No | Write a standalone Data Designer `builder.yaml` / `builder.json` scoped to the aliases this run uses, then exit |
+| `--import-slurm PATH` | No | Import a completed Data Designer Slurm batch manifest (`.json`), managed run directory, `merge-output/` directory, or `.parquet` file into `--out` |
+
 ## Exit Codes
 
 - `0`: command succeeded (or `--dry-run` resolved cleanly).

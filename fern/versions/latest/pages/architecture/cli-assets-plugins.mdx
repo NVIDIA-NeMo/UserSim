@@ -28,6 +28,6 @@ Missing banks or persona datasets fail cleanly with `ConfigError` (exit code `2`
 
 ## CLI Wiring and Execution Backends (`usersim.cli`)
 
-`usersim` is an `argparse` driver where each subcommand module exposes `register(subparsers)` and binds `run(args)` via `set_defaults(func=...)`, the same contract external `usersim.commands` extensions implement. Execution routes through `ExecutionBackend` (`local` in-process by default; external schedulers register via `usersim.backends`), with full validation running locally prior to job submission.
+`usersim` is an `argparse` driver where each subcommand module exposes `register(subparsers)` and binds `run(args)` via `set_defaults(func=...)`, the same contract external `usersim.commands` extensions implement. Execution in `simulate` and `eval` routes through `ExecutionBackend`: built-in `local` (in-process by default), built-in `slurm` (backed by Data Designer's optional `data-designer[slurm]` extension; see [Running on Slurm](/guides/slurm)), or external schedulers registered via `usersim.backends`, with full validation running locally prior to job submission. Both commands also provide `--export-builder` for standalone Data Designer configs and `--import-slurm` for ingesting canonical Slurm winners into User Sim's Hive-partitioned stores.
 
 For extension discovery, collision rules, and all seven `usersim.*` entry-point groups, see [Extension Architecture](/extending/overview).
