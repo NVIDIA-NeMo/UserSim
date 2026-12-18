@@ -26,7 +26,7 @@ usersim simulate \
   --dry-run
 ```
 
-4. Submit, wait, and import into `output/trajectories`:
+4. Submit, wait, and import into `output/trajectories` (omit `--wait` to return immediately and import later with `usersim simulate --import-slurm output/trajectories/.slurm_batches/<batch-id>.json --models docs/examples/slurm/models.toml --out output/trajectories`; add `array_tasks: {count, max_concurrent}` to `slurm_local_vllm.yaml` to shard large runs horizontally):
 
 ```bash
 usersim simulate \

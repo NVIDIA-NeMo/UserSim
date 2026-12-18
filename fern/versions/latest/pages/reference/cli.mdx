@@ -32,15 +32,15 @@ Every command below is invoked via `usersim <subcommand>` (or `uv run usersim <s
 
 Both `usersim simulate` (including `--inputs`) and `usersim eval` support running on Slurm via `data-designer[slurm]` as well as exporting standalone Data Designer builders and importing completed Slurm outputs (see [Running on Slurm](/guides/slurm)):
 
-| Flag | Live LLM Calls | Purpose |
-|---|:---:|---|
-| `--backend NAME` | depends | Execution backend: built-in `local` (default), built-in `slurm`, or an extension registered under `usersim.backends` |
-| `--slurm-config PATH` | **Yes** | Slurm run template (`.yaml` or `.json`) supplying `deployments`, `client`, `submission`, `array_tasks`, and `invocation` settings for `--backend slurm` |
-| `--slurm-profile PATH` | No | Path to the Data Designer Slurm profile catalog (overrides `DATA_DESIGNER_SLURM_PROFILE_FILE`) |
-| `--slurm-cluster NAME` | No | Cluster name inside the Data Designer Slurm profile catalog |
-| `--wait` / `--poll-interval S` | n/a | Poll a remote backend every `S` seconds (default `15`) until completion and import outputs into `--out` |
-| `--export-builder PATH` | No | Write a standalone Data Designer `builder.yaml` / `builder.json` scoped to the aliases this run uses, then exit |
-| `--import-slurm PATH` | No | Import a completed Data Designer Slurm batch manifest (`.json`), managed run directory, `merge-output/` directory, or `.parquet` file into `--out` |
+| Flag | Purpose |
+|---|---|
+| `--backend NAME` | Execution backend: built-in `local` (default), built-in `slurm`, or an extension registered under `usersim.backends` |
+| `--slurm-config PATH` | Slurm run template (`.yaml` or `.json`) supplying `deployments`, `client`, `submission`, `array_tasks`, and `invocation` settings for `--backend slurm` |
+| `--slurm-profile PATH` | Path to the Data Designer Slurm profile catalog (overrides `DATA_DESIGNER_SLURM_PROFILE_FILE`) |
+| `--slurm-cluster NAME` | Cluster name inside the Data Designer Slurm profile catalog |
+| `--wait` / `--poll-interval S` | Poll a remote backend every `S` seconds (default `15`) until completion and import outputs into `--out` |
+| `--export-builder PATH` | Write a standalone Data Designer `builder.yaml` / `builder.json` scoped to the aliases this run uses, then exit |
+| `--import-slurm PATH` | Import a completed Data Designer Slurm batch manifest (`.json`), managed run directory, `merge-output/` directory, or `.parquet` file into `--out` |
 
 ## Exit Codes
 

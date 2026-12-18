@@ -27,7 +27,7 @@ mkdir -p "$DD_SLURM_WORKSPACE/config" "$DD_SLURM_WORKSPACE/envs"
 python3 -m venv "$DD_SLURM_WORKSPACE/envs/control"
 source "$DD_SLURM_WORKSPACE/envs/control/bin/activate"
 python -m pip install --upgrade pip
-python -m pip install "usersim>=0.4.0" "data-designer[slurm]>=1.1.0,<2"
+python -m pip install usersim "data-designer[slurm]"
 ```
 
 When testing a local checkout of `usersim`, build a wheel (`uv build --wheel -o dist`) and install the `.whl` file into the shared environment instead of using `pip install -e .` or `uv sync`.

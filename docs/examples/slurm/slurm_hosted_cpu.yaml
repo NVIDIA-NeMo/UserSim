@@ -6,9 +6,10 @@ invocation:
     user_model: 8
     judge_model: 8
     evaluator_model: 8
-  input_bindings:
-    # Required for `simulate`; ignored when running `eval`.
-    managed_assets_path: /path/to/shared/usersim-slurm/managed-assets
+  # For `simulate`, add `input_bindings.managed_assets_path` pointing to the
+  # shared directory holding `datasets/<locale>.parquet`. For `eval` or
+  # `--inputs`, omit it so Data Designer Slurm auto-creates
+  # `<workspace_root>/managed-assets` (if set, the path must exist on compute nodes).
 client:
   cpus: 4
 deployments: []
