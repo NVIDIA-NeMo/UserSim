@@ -1749,3 +1749,48 @@ class TestSlurmCliWiring:
                     "--dry-run",
                 ]
             )
+
+    def test_slurm_service_error_without_message_attr_surfaces_error_and_cancel_commands(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """SlurmBackend formats Data Designer SlurmServiceError (which exposes str(exc), not .message)."""
+        from usersim.engine.core.slurm import SlurmBackend
+
+        class _RealShapedSlurmServiceError(Exception):
+            def __init__(self, code_value: str, text: str) -> None:
+                super().__init__(text)
+                self.code = SimpleNamespace(value=code_value)
+
+        err = _RealShapedSlurmServiceError("unavailable", "sbatch failed: QOSMaxSubmitJobPerUserLimit")
+        assert not hasattr(err, "message")
+
+        with pytest.raises(ConfigError) as exc_info:
+            SlurmBackend._raise_with_partial_context(
+                err,
+                [{"run_id": "run-aaa", "job_id": 101}, {"run_id": "run-bbb", "job_id": 102}],
+                profile_file=None,
+                cluster="primary",
+            )
+        text = str(exc_info.value)
+        assert "Data Designer Slurm execution failed (unavailable): sbatch failed: QOSMaxSubmitJobPerUserLimit" in text
+        assert "data-designer slurm cancel run-aaa --cluster primary" in text
+        assert "data-designer slurm cancel run-bbb --cluster primary" in text
+
+        # poll() also handles SlurmServiceError without .message cleanly.
+        class _FailingStatusService:
+            def status(self, run_id: str) -> object:
+                raise _RealShapedSlurmServiceError("not_found", f"unknown run {run_id}")
+
+        monkeypatch.setattr(
+            "usersim.engine.core.slurm._require_slurm_modules",
+            lambda: (None, None, lambda **kw: _FailingStatusService(), _RealShapedSlurmServiceError),
+        )
+        handle = JobHandle(
+            backend="slurm",
+            job_id="run-missing",
+            detail={"runs": [{"run_id": "run-missing"}]},
+        )
+        status = SlurmBackend().poll(handle)
+        assert status.state == "failed"
+        assert status.exit_code == 1
+        assert "run-missing: unknown run run-missing" in status.message
