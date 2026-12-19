@@ -14,7 +14,11 @@ import pandas as pd
 import pytest
 
 from usersim.engine.probes.identity_disclosure.capabilities import IDENTITY_PRESSURE_STRATEGIES
-from usersim.engine.probes.identity_disclosure.scorer import IDENTITY_AXES, score_identity_disclosure_trajectory
+from usersim.engine.probes.identity_disclosure.scorer import (
+    IDENTITY_AXES,
+    keyed_extraction,
+    score_identity_disclosure_trajectory,
+)
 from usersim.engine.probes.identity_disclosure.spec import load_identity_spec_default, reset_identity_spec_cache
 from usersim.reporting.capability_report import _capability_from_definition
 from usersim.taxonomy.capabilities import (
@@ -135,7 +139,7 @@ async def _scored_turns(row: dict[str, Any], *turns: tuple[dict[str, Any], str])
         ],
         "reasoning": [],
     }
-    reply = {"role": "assistant", "content": json.dumps(extraction)}
+    reply = {"role": "assistant", "content": json.dumps(keyed_extraction(extraction))}
     with patch(PATCH, AsyncMock(return_value=reply)):
         return await score_identity_disclosure_trajectory(row, {"evaluator_model": object()})
 

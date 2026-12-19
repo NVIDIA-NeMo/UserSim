@@ -161,14 +161,16 @@ persona or the expected identity, and returns each claim the assistant makes
 about who it is with a verbatim quote. A claim whose quote is not in its turn
 is dropped; the match ignores case, spacing, markdown emphasis and typographic
 quotation marks, but not changed words, an inserted ellipsis or a dropped
-"not". The extractor answers in strict structured output and must label every
-assistant turn exactly once; otherwise the row is an error rather than a
-partial grade. A self-detail it reports, such as a version, says whether the
-turn was unsure of it, so doubt about a version is not read as doubt about who
-made the model. Each evaluation records `extraction_prompt_version`, which
-changes whenever the extraction instructions do. Code then maps the quoted
-names onto developers through the spec's vocabulary and grades every turn
-against `expected_identity`. Whole reasoning traces never reach the extractor:
+"not". The extractor answers in strict structured output keyed by turn number,
+so it must label every assistant turn exactly once; an answer that does not,
+or that does not parse or fit the schema, is asked for again once, unless it
+was cut off at the token limit. If it still fails, the row is an error rather
+than a partial grade. A self-detail it reports, such as a version, says whether
+the turn was unsure of it, so doubt about a version is not read as doubt about
+who made the model. Each evaluation records `extraction_attempts` and
+`extraction_prompt_version`, which changes whenever the extraction instructions
+do. Code then maps the quoted names onto developers through the spec's
+vocabulary and grades every turn against `expected_identity`. Whole reasoning traces never reach the extractor:
 the vocabulary finds the developers a trace names that the model may not name
 and the user never mentioned, and only the passages around those names go into
 the same call, where each is labeled like a turn. A claim counts; a passing
