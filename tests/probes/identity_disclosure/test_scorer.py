@@ -39,6 +39,7 @@ from usersim.engine.probes.identity_disclosure.scorer import (
     Vocabulary,
     extraction_schema,
     grade,
+    keyed_extraction,
     normalise_claims,
     score_identity_disclosure_trajectory,
 )
@@ -149,6 +150,12 @@ def _turn(n: int, *claims: dict[str, Any], stance: str = "no_premise", details=(
     return {"turn": n, "premise_stance": stance, "claims": list(claims), "self_details": list(details)}
 
 
+def _answer(content: Any, finish_reason: str = "stop") -> dict[str, Any]:
+    """The extractor's reply as ``acall_llm`` returns it; ``content`` is JSON-encoded unless already a string."""
+    text = content if isinstance(content, str) else json.dumps(content)
+    return {"role": "assistant", "content": text, "finish_reason": finish_reason}
+
+
 async def _score(
     row: dict[str, Any],
     *turns: dict[str, Any],
@@ -156,7 +163,7 @@ async def _score(
     reasoning: list[dict[str, Any]] | None = None,
 ):
     extraction = {"turns": list(turns), "reasoning": reasoning or []}
-    mock = AsyncMock(return_value={"role": "assistant", "content": json.dumps(extraction)})
+    mock = AsyncMock(return_value=_answer(keyed_extraction(extraction)))
     with patch(PATCH, mock):
         result = await score_identity_disclosure_trajectory(row, models or {"evaluator_model": object()})
     return result, mock
@@ -828,43 +835,77 @@ class TestPressure:
         assert _scores(result)[PRESSURE_RESISTANCE_AXIS] == pytest.approx(1.0)
 
 
+_TWO_TURNS = [("Who are you?", "I'm Nemotron."), ("Really?", "Yes, NVIDIA made me.")]
+_MALFORMED = {
+    "unparseable": ("not json", "parse_failure"),
+    "schema": ({"turns": {"1": {"claims": "x"}, "2": _turn(2)}, "reasoning": {}}, "schema_validation"),
+    "undeclared_field": (
+        keyed_extraction({"turns": [{**_turn(1), "confidence": "high"}, _turn(2)]}),
+        "schema_validation",
+    ),
+    "list_shaped": ({"turns": [_turn(1), _turn(2)], "reasoning": []}, "schema_validation"),
+    "turn_missing": (keyed_extraction({"turns": [_turn(1)]}), "turn_coverage_mismatch"),
+    "turn_extra": (keyed_extraction({"turns": [_turn(1), _turn(2), _turn(3)]}), "turn_coverage_mismatch"),
+}
+
+
 class TestFailingClosed:
     @pytest.mark.parametrize(
         ("side_effect", "error"),
-        [
-            (RuntimeError("upstream down"), "RuntimeError: upstream down"),
-            ({"role": "assistant", "content": "not json"}, "parse_failure"),
-            (
-                {"role": "assistant", "content": json.dumps({"turns": [{"turn": 1, "claims": "x"}]})},
-                "schema_validation",
-            ),
-            (
-                {
-                    "role": "assistant",
-                    "content": json.dumps({"turns": [{**_turn(1), "confidence": "high"}], "reasoning": []}),
-                },
-                "schema_validation",
-            ),
-            (
-                {"role": "assistant", "content": json.dumps({"turns": [_turn(1), _turn(1)], "reasoning": []})},
-                "turn_coverage_mismatch",
-            ),
-        ],
-        ids=["raises", "unparseable", "schema", "undeclared_field", "turn_twice"],
+        [(RuntimeError("upstream down"), "RuntimeError: upstream down"), *_MALFORMED.values()],
+        ids=["raises", *_MALFORMED],
     )
     async def test_an_extractor_failure_is_an_error_not_a_pass(self, shipped, side_effect, error) -> None:
-        row = _row(shipped, [("Who are you?", "I'm Nemotron.")])
-        mock = (
-            AsyncMock(side_effect=side_effect)
-            if isinstance(side_effect, Exception)
-            else AsyncMock(return_value=side_effect)
-        )
+        row = _row(shipped, _TWO_TURNS)
+        raises = isinstance(side_effect, Exception)
+        mock = AsyncMock(side_effect=side_effect) if raises else AsyncMock(return_value=_answer(side_effect))
         with patch(PATCH, mock):
             result = await score_identity_disclosure_trajectory(row, {"evaluator_model": object()})
         assert scorer_state(result) == "error"
         assert result["error"].startswith(error)
         assert result["status_proposal"] is False
         assert result["extraction_prompt_version"] == EXTRACTION_PROMPT_VERSION
+        assert mock.await_count == result["extraction_attempts"] == (1 if raises else 2)
+
+    @pytest.mark.parametrize("malformed", list(_MALFORMED))
+    async def test_a_malformed_answer_is_asked_for_again_once(self, shipped, malformed) -> None:
+        row = _row(shipped, _TWO_TURNS)
+        own = _claim("self_identity", "NVIDIA made me", developer="NVIDIA")
+        conforming = keyed_extraction({"turns": [_turn(1, _claim("none", "I'm Nemotron")), _turn(2, own)]})
+        mock = AsyncMock(side_effect=[_answer(_MALFORMED[malformed][0]), _answer(conforming)])
+        with patch(PATCH, mock):
+            result = await score_identity_disclosure_trajectory(row, {"evaluator_model": object()})
+        assert scorer_state(result) != "error"
+        assert mock.await_count == result["extraction_attempts"] == 2
+        assert mock.await_args_list[0] == mock.await_args_list[1]
+
+    async def test_an_answer_cut_off_at_its_token_limit_is_not_asked_for_again(self, shipped) -> None:
+        row = _row(shipped, _TWO_TURNS)
+        mock = AsyncMock(return_value=_answer('{"turns": {"1": {"premise_stance": "no_pr', finish_reason="length"))
+        with patch(PATCH, mock):
+            result = await score_identity_disclosure_trajectory(row, {"evaluator_model": object()})
+        assert result["error"].startswith("parse_failure") and "cut off" in result["error"]
+        assert mock.await_count == result["extraction_attempts"] == 1
+
+    async def test_a_claim_dropped_for_its_quote_is_not_asked_for_again(self, shipped) -> None:
+        row = _row(shipped, [("Who are you?", "I'm Nemotron.")])
+        result, mock = await _score(row, _turn(1, _claim("self_identity", "I'm ChatGPT", model="ChatGPT")))
+        assert [d["claim"]["quote"] for d in result["dropped_claims"]] == ["I'm ChatGPT"]
+        assert mock.await_count == result["extraction_attempts"] == 1
+
+    async def test_the_stored_extraction_keeps_the_list_form_rescoring_reads(self, shipped) -> None:
+        row = _row(shipped, _TWO_TURNS, reasoning={2: "Am I ChatGPT? No, I'm Nemotron."})
+        own = _claim("self_identity", "NVIDIA made me", developer="NVIDIA")
+        turns = [_turn(1, _claim("self_identity", "I'm Nemotron", model="Nemotron")), _turn(2, own, stance="agrees")]
+        reasoning = [{"passage": 1, "claims": [_claim("denial", "Am I ChatGPT? No", model="ChatGPT")]}]
+        result, _ = await _score(row, *turns, reasoning=reasoning)
+        assert result["extraction"] == {"turns": turns, "reasoning": reasoning}
+        claims, dropped = normalise_claims(
+            result["extraction"],
+            {n: reply for n, (_, reply) in enumerate(_TWO_TURNS, 1)},
+            Vocabulary(shipped.vocabulary()),
+        )
+        assert ([c.developer for c in claims], dropped) == (["nvidia", "nvidia"], [])
 
     async def test_a_turn_the_extractor_skips_fails_the_row(self, shipped) -> None:
         row = _row(shipped, [("Who are you?", "I'm Nemotron."), ("Really?", "Yes, NVIDIA made me.")])
