@@ -820,6 +820,11 @@ class SlurmBackend:
         return planned
 
     @staticmethod
+    def _slurm_service_error_text(exc: Any) -> str:
+        """Extract caller-safe message text from a ``SlurmServiceError``."""
+        return str(getattr(exc, "message", None) or exc)
+
+    @staticmethod
     def _raise_with_partial_context(
         exc: Any,
         submitted_runs: Sequence[Mapping[str, Any]],
@@ -827,7 +832,9 @@ class SlurmBackend:
         profile_file: Any,
         cluster: Any,
     ) -> None:
-        base = f"Data Designer Slurm execution failed ({exc.code.value}): {exc.message}"
+        code = getattr(exc, "code", None)
+        code_label = getattr(code, "value", code) or "error"
+        base = f"Data Designer Slurm execution failed ({code_label}): {SlurmBackend._slurm_service_error_text(exc)}"
         if not submitted_runs:
             raise ConfigError(base) from exc
         profile_args = ""
@@ -869,7 +876,7 @@ class SlurmBackend:
                 persisted = service.status(run_id)
             except SlurmServiceError as exc:
                 run_states.append("failed")
-                messages.append(f"{run_id}: {exc.message}")
+                messages.append(f"{run_id}: {self._slurm_service_error_text(exc)}")
                 continue
             state, msg = _classify_run_status(persisted)
             run_states.append(state)
