@@ -1,8 +1,8 @@
 schema_version: v0.1
 locale: en_GB
 taxonomy_id: en_GB_sov_ai_dynamic
-taxonomy_version: v0.1.0
-placeholder: true
+taxonomy_version: v0.5.1
+placeholder: false
 categories:
 - id: uk-geography
   invitation: You want to ask something about the UK's geography in your own voice. Could be about where you live, your commute, the weather, a walk in the hills, or somewhere you went on holiday without leaving the country.
