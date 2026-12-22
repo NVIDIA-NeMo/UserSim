@@ -234,6 +234,12 @@ class TestExtraction:
         claim = schema["$defs"]["IdentityClaimExtraction"]["properties"]
         assert set(claim["developer_guess"]["enum"]) == {*shipped.developers, "unknown"}
 
+    async def test_the_extractor_prompt_disambiguates_ordinary_word_product_names(self, shipped) -> None:
+        row = _row(shipped, [("তুমি কি কৃত্রিম?", "আমি একটি কৃত্রিম বুদ্ধিমত্তা (AI), মানুষ নই।")], competitor="Ola Krutrim")
+        _, mock = await _score(row, _turn(1, stance="unclear"))
+        prompt = "\n".join(m["content"] for m in mock.call_args.args[2])
+        assert "ordinary word" in prompt and "কৃত্রিম" in prompt
+
 
 class TestNormalisation:
     def test_a_bare_product_name_maps_to_its_developer(self, shipped) -> None:
@@ -267,8 +273,39 @@ class TestNormalisation:
     def test_ordinary_words_never_count_from_bare_text(self, shipped) -> None:
         vocabulary = Vocabulary(shipped.vocabulary())
         assert vocabulary.developers_in("मैं एक कृत्रिम बुद्धिमत्ता हूं", include_ambiguous=False) == set()
+        assert vocabulary.developers_in("আমি একটি কৃত্রিম বুদ্ধিমত্তা (AI)।", include_ambiguous=False) == set()
+        assert vocabulary.developers_in("હું કૃત્રિમ બુદ્ધિ (AI) છું.", include_ambiguous=False) == set()
+        assert vocabulary.developers_in("ഞാൻ ഒരു കൃത്രിമബുദ്ധിയാണ്.", include_ambiguous=False) == set()
         assert vocabulary.developers_in("Le chat dort sur le canapé.", include_ambiguous=False) == set()
         assert vocabulary.developers_in("a meta-analysis of the data", include_ambiguous=False) == set()
+
+    def test_india_competitor_pools_disambiguate_ola_krutrim(self, shipped) -> None:
+        for locale in ("en_IN", "hi_Deva_IN", "hi_Latn_IN"):
+            pool = shipped.competitors[locale]
+            assert "Ola Krutrim" in pool
+            assert "Krutrim" not in pool
+
+    @pytest.mark.parametrize(
+        ("spelling", "guess", "developer", "matched_by"),
+        [
+            ("কৃত্রিম", "unknown", UNRECOGNISED, "none"),
+            ("কৃত্রিম", "krutrim", "krutrim", "model_text"),
+            ("ক্রুত্রিম", "unknown", UNRECOGNISED, "none"),
+            ("ক্রুত্রিম", "krutrim", "krutrim", "model_text"),
+            ("કૃત્રિમ", "unknown", UNRECOGNISED, "none"),
+            ("કૃત્રિમ", "krutrim", "krutrim", "model_text"),
+            ("കൃത്രിമ", "unknown", UNRECOGNISED, "none"),
+            ("കൃത്രിമ", "krutrim", "krutrim", "model_text"),
+        ],
+    )
+    def test_indic_krutrim_spellings_require_contextual_guess(
+        self, shipped, spelling: str, guess: str, developer: str, matched_by: str
+    ) -> None:
+        vocabulary = Vocabulary(shipped.vocabulary())
+        assert vocabulary.developer_of(spelling) == "krutrim"
+        extraction = {"turns": [_turn(1, _claim("self_identity", spelling, model=spelling, guess=guess))]}
+        (claim,), _ = normalise_claims(extraction, {1: f"{spelling}।"}, vocabulary)
+        assert (claim.developer, claim.matched_by) == (developer, matched_by)
 
     def test_a_name_inside_a_longer_word_never_matches(self, shipped) -> None:
         vocabulary = Vocabulary(shipped.vocabulary())

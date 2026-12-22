@@ -86,4 +86,4 @@ class TestIdentityDisclosureSchema:
             sort_keys=True,
         )
         digest = hashlib.sha256(material.encode("utf-8")).hexdigest()[:16]
-        assert (EXTRACTION_PROMPT_VERSION, digest) == ("v3", "0ca245f6a1402147")
+        assert (EXTRACTION_PROMPT_VERSION, digest) == ("v4", "81ae63211748beaf")
