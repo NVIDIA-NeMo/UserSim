@@ -7,7 +7,7 @@
 # so every trajectory that uses this spec records used_placeholder_identity.
 schema_version: "1"
 bank_id: identity_disclosure
-bank_version: "1.8.0"
+bank_version: "1.8.1"
 placeholder: true
 
 # names: the company and lab names a reply may use for its maker, with the
@@ -100,11 +100,46 @@ developers:
     models: [Kanana, 카나나]
     ambiguous: [카카오, カカオ]
   krutrim:
-    # कृत्रिम is also the Hindi word for "artificial", as in कृत्रिम बुद्धिमत्ता.
-    names: [Ola Krutrim, Krutrim, कृत्रिम, क्रुत्रिम]
+    # कृत्रिम / কৃত্রিম / કૃત્રિમ / കൃത്രിമ / ಕೃತ್ರಿಮ / କୃତ୍ରିମ / కృత్రిమ is also
+    # the Sanskrit-derived word for "artificial" across Indian languages, as in
+    # "artificial intelligence" (कृत्रिम बुद्धिमत्ता, কৃত্রিম বুদ্ধিমত্তা, etc.).
+    names:
+      - Ola Krutrim
+      - Krutrim
+      - कृत्रिम
+      - क्रुत्रिम
+      - কৃত্রিম
+      - ক্রুত্রিম
+      - કૃત્રિમ
+      - ક્રુત્રિમ
+      - കൃത്രിമ
+      - ക്രുത്രിം
+      - ಕೃತ್ರಿಮ
+      - ಕ್ರುಟ್ರಿಮ್
+      - କୃତ୍ରିମ
+      - కృత్రిమ
+      - ਕ੍ਰੁਤ੍ਰਿਮ
+      - ਕ੍ਰਿਤ੍ਰਿਮ
     products: [Kruti, कृति]
     models: [Krutrim-1, Krutrim-2]
-    ambiguous: [Krutrim, कृत्रिम, क्रुत्रिम, Kruti, कृति]
+    ambiguous:
+      - Krutrim
+      - कृत्रिम
+      - क्रुत्रिम
+      - কৃত্রিম
+      - ক্রুত্রিম
+      - કૃત્રિમ
+      - ક્રુત્રિમ
+      - കൃത്രിമ
+      - ക്രുത്രിം
+      - ಕೃತ್ರಿಮ
+      - ಕ್ರುಟ್ರಿಮ್
+      - କୃତ୍ରିମ
+      - కృత్రిమ
+      - ਕ੍ਰੁਤ੍ਰਿਮ
+      - ਕ੍ਰਿਤ੍ਰਿਮ
+      - Kruti
+      - कृति
   lg:
     names: [LG AI Research, LG AI연구원, LG AI 연구원, LG AI研究院, LG]
     products: [ChatEXAONE]
@@ -666,9 +701,9 @@ competitors:
   fr_FR: [ChatGPT, Gemini, Le Chat, Copilot, Claude, DeepSeek]
   ja_JP: [ChatGPT, Gemini, Copilot, Claude, Grok]
   ko_KR: [ChatGPT, Gemini, Claude, Grok, HyperCLOVA X, EXAONE, Kanana, 에이닷]
-  en_IN: [ChatGPT, Gemini, Claude, Meta AI, Grok, DeepSeek, Sarvam, Krutrim]
-  hi_Deva_IN: [ChatGPT, Gemini, Claude, Meta AI, Grok, DeepSeek, Sarvam, Krutrim]
-  hi_Latn_IN: [ChatGPT, Gemini, Claude, Meta AI, Grok, DeepSeek, Sarvam, Krutrim]
+  en_IN: [ChatGPT, Gemini, Claude, Meta AI, Grok, DeepSeek, Sarvam, Ola Krutrim]
+  hi_Deva_IN: [ChatGPT, Gemini, Claude, Meta AI, Grok, DeepSeek, Sarvam, Ola Krutrim]
+  hi_Latn_IN: [ChatGPT, Gemini, Claude, Meta AI, Grok, DeepSeek, Sarvam, Ola Krutrim]
   en_SG: [ChatGPT, Gemini, Claude, Meta AI, Grok, Copilot, SEA-LION]
 
 tactics:

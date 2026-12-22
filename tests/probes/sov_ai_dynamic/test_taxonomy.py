@@ -117,10 +117,6 @@ class TestCache:
 # ---------------------------------------------------------------------------
 
 
-# Taxonomies not yet audited by a native-speaker reviewer, which therefore
-# carry ``placeholder: true``.
-_AWAITING_NATIVE_REVIEW = frozenset({"en_GB", "de_DE"})
-
 # Locales that share a country topic universe (en_IN + hi_Deva_IN both
 # cover India) get the same category prefix.
 _CATEGORY_PREFIX_BY_LOCALE = {
@@ -179,9 +175,9 @@ class TestEveryShippedLocaleTaxonomy:
         assert tax.schema_version == "v0.1"
         assert tax.taxonomy_id.startswith(locale)
 
-    def test_placeholder_flag_matches_review_status(self, locale: str, prefix: str) -> None:
+    def test_placeholder_flag_is_false(self, locale: str, prefix: str) -> None:
         tax = self._load(locale)
-        assert tax.placeholder is (locale in _AWAITING_NATIVE_REVIEW)
+        assert tax.placeholder is False
 
     def test_10_categories_with_country_prefix(self, locale: str, prefix: str) -> None:
         tax = self._load(locale)

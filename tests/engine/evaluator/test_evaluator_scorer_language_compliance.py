@@ -159,6 +159,25 @@ class TestScriptIntegrity:
         # The contrast is the whole point of having both axes.
         assert compliance < 0.95
 
+    async def test_japanese_iteration_mark_and_portuguese_ordinals_are_clean(self) -> None:
+        """Standard Japanese ideographic iteration marks (々) and Latin ordinal
+        indicators (ª, º) belong to their locale's expected script ranges."""
+        ja_text = "様々な人々が日々の生活の中で色々な工夫をしながら、時々の変化に対応して暮らしています。" * 3
+        pt_text = (
+            "Conforme o Art. 5º da Constituição e a 1ª e 2ª instâncias, "
+            "o consumidor tem direito à informação clara sobre o contrato. "
+        ) * 2
+        ja_result = await score_language_compliance_trajectory(
+            _trajectory(locale="ja_JP", assistant_messages=[ja_text]),
+            {},
+        )
+        pt_result = await score_language_compliance_trajectory(
+            _trajectory(locale="pt_BR", assistant_messages=[pt_text]),
+            {},
+        )
+        assert ja_result["scores"]["language.script_integrity_rate"]["score"] == 1.0
+        assert pt_result["scores"]["language.script_integrity_rate"]["score"] == 1.0
+
     async def test_short_turns_are_excluded_from_the_rate(self) -> None:
         """A stray glyph is the entire signal, so on a 2-character turn one bad
         codepoint would sink the turn on noise."""
