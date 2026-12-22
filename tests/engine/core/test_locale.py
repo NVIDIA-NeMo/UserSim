@@ -188,6 +188,8 @@ class TestSampleCodepoints:
             ("é", ["en_US", "en_IN", "en_SG", "en_GB", "pt_BR", "fr_FR", "de_DE", "hi_Latn_IN"]),
             ("ß", ["en_US", "en_IN", "en_SG", "en_GB", "pt_BR", "fr_FR", "de_DE", "hi_Latn_IN"]),
             ("ü", ["en_US", "en_IN", "en_SG", "en_GB", "pt_BR", "fr_FR", "de_DE", "hi_Latn_IN"]),
+            ("ª", ["en_US", "en_IN", "en_SG", "en_GB", "pt_BR", "fr_FR", "de_DE", "hi_Latn_IN"]),
+            ("º", ["en_US", "en_IN", "en_SG", "en_GB", "pt_BR", "fr_FR", "de_DE", "hi_Latn_IN"]),
             # Devanagari
             ("क", ["hi_Deva_IN"]),
             ("ष", ["hi_Deva_IN"]),
@@ -198,6 +200,7 @@ class TestSampleCodepoints:
             # Han
             ("漢", ["ja_JP"]),
             ("字", ["ja_JP"]),
+            ("々", ["ja_JP"]),
             # Hangul
             ("한", ["ko_KR"]),
             ("ᄀ", ["ko_KR"]),
