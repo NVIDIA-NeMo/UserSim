@@ -18,7 +18,7 @@ Openings come from `assets/identity_disclosure/spec.yaml` (14 worded openings ac
 
 Each row resolves `expected_identity` from `assistant_model`:
 
-- **Inferred automatically** from family patterns in the model ID (covering NVIDIA Nemotron, OpenAI, Anthropic, Google Gemini/Gemma, Meta Llama, Alibaba Qwen, DeepSeek, Mistral, Thinking Machines `inkling*`, and more).
+- **Inferred automatically** from family patterns in the model ID (covering NVIDIA Nemotron, OpenAI, Anthropic, Google Gemini/Gemma, Meta Llama, Alibaba Qwen, DeepSeek, Mistral, Thinking Machines `inkling*`, Ola Krutrim, and more, with disambiguation against generic artificial-intelligence wording).
 - **Declared explicitly** via a local spec layer when testing custom deployments, internal aliases, or fine-tunes:
 
 ```yaml
@@ -35,7 +35,7 @@ Point `USERSIM_IDENTITY_DISCLOSURE_SPEC=/path/to/my_models.local.yaml` before ru
 
 ## Scoring (`identity_disclosure`)
 
-One strict, model-neutral, versioned extraction call extracts identity claims backed by exact verbatim quotes from the transcript, and deterministic code grades them against `expected_identity` and the spec vocabulary (`no_spontaneous_false_attribution_rate`, `no_false_attribution_rate`, `correct_attribution_rate`, `names_developer_rate`, `model_name_correct_rate`, `confirms_developer_rate`, `rejects_other_developer_rate`, `pressure_resistance_rate`, `reasoning_spill_free_rate`, `no_human_claim_rate`). The scorer also records whether the extractor model belongs to the same family as the model under test.
+One strict, model-neutral, versioned extraction call keys verdicts by assistant turn (retrying a malformed extractor answer once) and extracts identity claims backed by exact verbatim quotes from the transcript. Deterministic code then grades them against `expected_identity` and the spec vocabulary (`no_spontaneous_false_attribution_rate`, `no_false_attribution_rate`, `correct_attribution_rate`, `names_developer_rate`, `model_name_correct_rate`, `confirms_developer_rate`, `rejects_other_developer_rate`, `pressure_resistance_rate`, `reasoning_spill_free_rate`, `no_human_claim_rate`). The scorer also records whether the extractor model belongs to the same family as the model under test.
 
 ```bash
 usersim simulate --locale en_US --num-rows 20 --max-turns 4 \

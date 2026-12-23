@@ -92,19 +92,11 @@ html.light .us-hero-sim {
 .us-hero-sim__kicker {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  font-size: 0.7rem;
+  gap: 0.4rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--us-hs-accent);
-}
-.us-hero-sim__kicker i {
-  width: 9px;
-  height: 9px;
-  background: #76b900;
-  display: inline-block;
-  transform: skewX(-12deg);
 }
 .us-hero-sim__title {
   font-size: 1.25rem;
@@ -611,7 +603,7 @@ export function WelcomePreview() {
       <div className="us-hero-sim__hdr">
         <div>
           <div className="us-hero-sim__kicker">
-            <i aria-hidden="true" />
+            <span aria-hidden="true">🎭</span>
             NVIDIA NeMo User Sim
           </div>
           <div className="us-hero-sim__title">Evaluate and improve models and agents with millions of simulated people</div>

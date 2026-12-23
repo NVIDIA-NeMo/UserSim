@@ -27,6 +27,8 @@ Every command below is invoked via `usersim <subcommand>` (or `uv run usersim <s
 - **`--run RUN_ID`:** Target a specific run partition (`latest` by default) in `eval`, `rescore`, `report`, and `select`.
 - **`--dry-run`:** Available on `panel`, `simulate`, `eval`, `rescore`, `select`, and `gen-assets`; resolves the plan and exits before modifying outputs or making network calls.
 - **`--model MODEL_ID` and `--max-parallel N`:** Override the generation/judge model and concurrency on `gen-assets` and `evaluate-assets`.
+- **Evaluation scoping (`usersim eval`):** Pass `--judges`, `--axes`, `--num-records`, or `--num-records-per-locale` to target specific judge aliases, rubric axes, or sample sizes (run `usersim eval --help` for the full list).
+- **Curation gates (`usersim select`):** Pass `--require-axis-floor <axis>` (hard-drop missing required axis scores), `--max-per-locale`, `--min-turns`, `--keep-all`, or `--hf-public` (run `usersim select --help` for the full list).
 
 ## Slurm and Builder Flags (`simulate`, `eval`)
 

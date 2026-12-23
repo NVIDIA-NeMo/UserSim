@@ -26,7 +26,7 @@ usersim select \
 Two profiles ship out of the box:
 
 - **`generous`:** keeps completed trajectories that pass core quality floors and lack critical violations; missing or not-applicable scorers do not drop rows.
-- **`strict`:** tightens per-axis floors and simulator-health caps (`n_user_role_violations`, `n_user_language_violations`, `n_fourth_wall_triggers`, `n_assistant_inline_failures`) for higher-precision curation.
+- **`strict`:** tightens per-axis floors and simulator-health caps (`n_user_role_violations`, `n_user_language_violations`, `n_fourth_wall_triggers`, `n_assistant_inline_failures`) for higher-precision curation. Pass `--require-axis-floor <axis>` (repeatable; `SelectionProfile.required_axis_floors`) to hard-drop any row missing a score on a required axis.
 
 ### Stratification, Holdouts, and Export Privacy
 
@@ -38,9 +38,13 @@ Two profiles ship out of the box:
 
 ## Native NeMo Gym Integration (Single-Loop Parity)
 
-NeMo User Sim ships as the native [`nemo_user_sim` environment](https://github.com/NVIDIA-NeMo/Gym/tree/main/environments/nemo_user_sim) in NeMo Gym:
+<Frame caption="NeMo Gym runs NeMo User Sim as a native environment: the Environment Server orchestrates the multi-turn conversation and mock tools while the Resources Server verifies trajectories and computes gated rewards.">
+  ![NeMo User Sim and NeMo Gym integration: NeMo User Sim prepares canonical persona and probe tasks, NeMo Gym's Environment Server runs the live multi-turn rollout between the simulated user agent, policy agent, and mock tools, and the Resources Server verifies completed trajectories to compute gated RL and SFT rewards with assistant-only token capture.](/images/nemo_gym_integration.jpg)
+</Frame>
 
-- **One probe loop everywhere:** Gym does not reimplement User Sim's conversation loop. It drives User Sim through [`ProbeEpisodeRuntime`](/extending/external-runtime), which runs the unmodified probe coroutine and pauses at each model boundary. User-turn gates, frustration escalation, tool execution, resampling, and finalization remain identical between offline evaluation and RL rollouts.
-- **Automatic task coverage:** Gym builds tasks from registered User Sim probes, so custom probes added via `usersim.probes` entry points reach Gym automatically.
-- **Training-mode switches:** Use `--no-assistant-judge` (or `assistant_judge=False` on `ConversationSimulatorConfig`) during large RL rollout runs when you want to skip the per-turn in-sim assistant judge and rely on end-of-episode reward scoring.
-- **Assistant-only token capture:** Gym turns User Sim's evaluator/scorer verdicts into rewards while masking user and tool tokens so training updates apply cleanly to assistant turns.
+NeMo User Sim ships as the native [`nemo_user_sim` environment](https://github.com/NVIDIA-NeMo/Gym/tree/main/environments/nemo_user_sim) in NeMo Gym, composed of a paired Environment Server (`environment_servers/nemo_user_sim`) and Resources Server (`resources_servers/nemo_user_sim`):
+
+- **Canonical task preparation:** Running `gym eval prepare --config environments/nemo_user_sim/config.yaml` uses NeMo User Sim's own sampler to materialize resolved task rows across registered built-in and `usersim.probes` extension probes. The Resources Server snapshots and digests each row at `/seed_session` so task provenance cannot drift.
+- **One simulation loop everywhere:** Gym's Environment Server drives NeMo User Sim's conversation loop directly (via [`ProbeEpisodeRuntime`](/extending/external-runtime)), routing the simulated user through `user_model`, your policy or agent harness through `policy_model`, and mock tool execution, summarization, and in-sim judging through `support_model`. User-turn gates, frustration escalation, and stateful tool execution stay identical between offline eval and online rollouts.
+- **Assistant-only token capture & clean error masking:** Only Assistant calls are eligible for training-token capture and sandbox access. At `/verify`, the Resources Server runs NeMo User Sim's trajectory evaluator and registered probe scorer: passing episodes receive normalized quality rewards (`helpfulness`, `accuracy`, `coherence`), policy failures receive `0.0`, and inconclusive or non-assistant simulator errors are masked so noisy rows never corrupt RL gradients.
+- **Direct SFT extraction & training switches:** Filter top-level `invocations` by `assistant` role for supervised fine-tuning, or pass `--no-assistant-judge` (`assistant_judge=False`) during large rollout runs to skip per-turn in-sim judging and rely on end-of-episode reward scoring.

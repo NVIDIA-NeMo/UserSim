@@ -13,7 +13,7 @@ global-theme: nvidia
 # NVIDIA logo assets from the global theme.
 logo:
   href: /nemo/usersim/getting-started/welcome
-  right-text: NeMo User Sim
+  right-text: "🎭 NeMo User Sim"
 
 # NOTE: There is intentionally no `css:` block here. `css` is a theme-owned field:
 # under `global-theme`, Fern replaces it with the theme's stylesheets at publish

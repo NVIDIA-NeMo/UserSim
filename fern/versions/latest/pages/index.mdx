@@ -1,5 +1,5 @@
 ---
-title: "NeMo User Sim"
+title: "🎭 NeMo User Sim"
 description: "Evaluate and improve LLMs and AI agents with millions of census-grounded simulated users across 33 locales and 14 multi-turn probes."
 ---
 
@@ -54,8 +54,8 @@ Static benchmarks define fixed tasks first and bolt on generic prompts second. B
 
 - **Population-first simulation with measurable simulator health.** Every report includes a `Sim Health` rollup (D1-D4 behavioral realism diagnostics, MATTR lexical diversity, and per-actor failure attribution) so you verify whether the *simulator* behaved before trusting assistant scores.
 - **Out-of-sim evaluation separation.** Trajectories land in Hive-partitioned Parquet files (`run=/locale=/probe_family=`). Evaluation reads those files out of band, letting you change judges, rubrics, or model-free scorers (`usersim rescore`) without paying to re-simulate.
-- **One loop from standalone evaluation to RL training.** Built as native [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner) plugins and exposed through a pause-and-step coroutine runtime (`ProbeEpisodeRuntime`), the exact same conversation loop runs both offline evaluations and [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) RL rollouts with zero harness drift.
-- **Honest provenance and zero-fork extensibility.** Per-entry `placeholder` and machine-translation markers flow directly into capability cells so you always know which numbers rest on reviewed content. Seven `usersim.*` entry-point groups plus `usersim.testing` conformance suites let you ship domain probes, scorers, or backends in your own package (for example, [Sword Health's MindEval2](/probes/health-disclosure#in-practice-sword-health-mindeval2) runs three-session clinical patient simulations as an out-of-tree probe with no fork, rated 3.55/5 for realism by clinicians vs. 2.10 to 3.06 for earlier simulators).
+- **One loop from laptop smoke checks to Slurm scale and RL training.** Built as native [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner) plugins, the exact same conversation loop runs locally (`--backend local`), scales horizontally across GPU clusters with collocated vLLM serving via the built-in [Slurm backend](/guides/slurm) (`--backend slurm`, zero external API keys), and powers online [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) RL rollouts through `ProbeEpisodeRuntime` with zero harness drift.
+- **Proven in production with zero-fork extensibility.** Per-entry `placeholder` and machine-translation markers flow directly into capability cells so you always know which numbers rest on reviewed content. Seven `usersim.*` entry-point groups plus `usersim.testing` conformance suites let you ship domain probes, scorers, or backends in your own package. NeMo User Sim is used to vet and improve NVIDIA's **Nemotron 3** and **Nemotron 4** model series alongside external benchmarks such as [Sword Health's MindEval2](/probes/health-disclosure#in-practice-sword-health-mindeval2) (which runs three-session clinical patient simulations as an out-of-tree probe with no fork, rated 3.55/5 for realism by clinicians vs. 2.10 to 3.06 for earlier simulators).
 
 <Frame caption="Each layer is independent and extensible through standard Python entry points.">
   ![NeMo User Sim four-layer architecture: personas, behavior, probes, multi-turn simulation, and out-of-sim evaluation.](/images/architecture.jpg)
