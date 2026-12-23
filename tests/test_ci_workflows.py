@@ -290,11 +290,16 @@ class TestBuildFernDocsWorkflow:
         return _load(_WORKFLOWS / "build-fern-docs.yml")
 
     def test_never_triggered_by_untrusted_events(self) -> None:
-        triggers = _triggers(self._doc())
+        doc = self._doc()
+        triggers = _triggers(doc)
         assert not (triggers & _UNTRUSTED_TRIGGERS), (
             f"build-fern-docs.yml holds DOCS_FERN_TOKEN and must not run on {sorted(triggers & _UNTRUSTED_TRIGGERS)}."
         )
-        assert {"workflow_dispatch", "release"} <= triggers
+        assert {"workflow_dispatch", "release", "workflow_run"} <= triggers
+        on = doc.get("on", doc.get(True))
+        assert on["workflow_run"] == {"workflows": ["Release"], "types": ["completed"]}, (
+            "build-fern-docs.yml workflow_run must only follow the tag-gated Release workflow."
+        )
 
     def test_preview_is_read_only_and_only_publish_writes(self) -> None:
         doc = self._doc()
