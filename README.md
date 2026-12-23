@@ -1,269 +1,176 @@
 # 🎭 NeMo User Sim
 
 [![CI](https://github.com/NVIDIA-NeMo/UserSim/actions/workflows/ci.yml/badge.svg)](https://github.com/NVIDIA-NeMo/UserSim/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-docs.nvidia.com%2Fnemo%2Fusersim-76b900)](https://docs.nvidia.com/nemo/usersim)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/NVIDIA-NeMo/UserSim/blob/main/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg)](https://github.com/NVIDIA-NeMo/UserSim/blob/main/pyproject.toml)
 
 > Simulate a statistically representative population of users, sampled from
-> persona datasets (e.g., census-grounded), having multi-turn conversations with
-> your model or agentic system. Use the same simulation engine for **dynamic,
-> diverse, multilingual evaluation** (harder to game than static benchmarks) and
-> **targeted synthetic data generation** to close capability gaps, before you
-> have production traffic to learn from.
+> census-grounded persona datasets, having multi-turn conversations with your
+> model or agentic system. Use one simulation engine for **dynamic,
+> multilingual capability evaluation** (far harder to game than static
+> benchmarks) and **targeted synthetic data generation & RL post-training** to
+> close capability gaps before you have production traffic.
 
-**14 probes · 33 registered locales across 9 countries and 20 languages (11 shipped + 22 India variants, covering 13 Indian languages) · 8M+ census-grounded personas · 3,397 tools across 143 toolsets for agentic runs · 12 evaluator scorers · 5,300+ tests · offline `usersim smoke` in seconds**
+**14 probes · 33 locales across 9 countries and 20 languages · 8M+ census-grounded personas · 3,397 tools across 143 toolsets · 12 evaluator scorers · 5,400+ tests**
+
+[Live Docs](https://docs.nvidia.com/nemo/usersim) · [Interactive Tour](https://docs.nvidia.com/nemo/usersim/getting-started/interactive-tour) · [Quickstart](#quickstart) · [14 Built-In Probes](#14-built-in-probes-across-6-families) · [NeMo Gym](#-nemo-user-sim--nemo-gym-better-together) · [Slurm Scaling](#-scaling-out-on-slurm-powered-by-nemo-data-designer)
 
 <img src="https://raw.githubusercontent.com/NVIDIA-NeMo/UserSim/main/docs/images/hero.jpg" width="800" alt="NeMo User Sim: Population-Grounded User Simulation. Simulated users in the USA, Brazil, France, India and Japan, each speaking their own language under a different probe, on a world map beside headline counts for people represented, languages, locales and probes.">
 
 ---
 
+## Proven in practice
+
+- **NVIDIA Nemotron 3 & Nemotron 4:** Used to vet and improve NVIDIA's flagship
+  model series across multilingual, agentic, safety, and domain capability
+  evaluations and targeted synthetic training data generation.
+- **Independent clinical validation ([Sword Health MindEval2](https://github.com/SWORDHealth/mind-eval/blob/master/assets/paper.pdf)):**
+  Runs three-session clinical patient simulations on NeMo User Sim's engine as
+  an out-of-tree probe with **no fork**, rated **3.55/5** for realism by
+  clinicians vs. 2.10 to 3.06 for earlier simulators.
+- **Explore it in your browser:** Try the
+  **[Interactive Tour](https://docs.nvidia.com/nemo/usersim/getting-started/interactive-tour)**
+  to inspect live multilingual personas, multi-turn probes, and grading with
+  zero setup.
+
 ## Why simulate users?
 
 Most teams either hand-test their models and agents or wait for production
-traffic to surface real-user feedback. Both are biased toward the populations
-you already have, and neither catches the long tail of locales, demographics,
-or safety scenarios that matter most. For an agent the gap is wider still,
-because a failure often needs several turns and a tool call to appear at all.
+traffic to surface real-user failures. Both are biased toward the users you
+already have, and neither reaches the long tail of locales, demographics,
+interaction styles, or multi-turn agentic edge cases. Static benchmarks like
+MMLU or tau-bench define small fixed task sets first and bolt on generic
+prompts second, making them easy to memorize or overfit ("benchmax"). Prompting
+an LLM to "act as a user" does not solve this either: it produces
+unrealistically articulate, polite, homogeneous transcripts.
 
-Autonomous driving reached this conclusion years ago. Simulated miles,
-grounded in real driving distributions, reach the rare and dangerous
-scenarios far faster than waiting for a fleet to encounter them. Simulation
-and real data are not a binary choice, but grounded simulation lets you move
-at the speed of light (SOL) rather than the speed of traffic.
+Autonomous driving reached the same conclusion years ago: simulated miles
+grounded in real distributions reach rare, high-stakes scenarios far faster
+than waiting for a fleet to encounter them. Simulation and real data are not
+a binary choice, but grounded simulation lets you move at the speed of light
+rather than the speed of traffic.
 
-Prompting a model to "act as a user" does not get you there. It produces
-unrealistically articulate, demographically homogeneous users. NeMo User Sim
-instead samples from
-[Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas):
-millions of synthetic individuals grounded in real census data, generated
-through probabilistic graphical models that enforce realistic correlations
-between attributes, and written natively in each region's language.
-Specifically, it samples an extended version of these datasets distributed
-through [NGC](https://catalog.ngc.nvidia.com/resources?query=nemotron-personas),
-which adds the [Big Five (OCEAN)](https://en.wikipedia.org/wiki/Big_Five_personality_traits)
-personality traits (Openness, Conscientiousness, Extraversion, Agreeableness,
-and Neuroticism), names and further fields that the behavioral features depend
-on.
-
-The datasets aren't bundled: you download each locale you need once, as the
-setup below shows. They carry their own license, separate from this project's,
-including an AI ethics clause. See
-[`docs/personas.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/personas.md) for how to get them and what the terms
-allow. The reasoning behind the design, and how far the results carry, is in
-[`docs/methodology.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/methodology.md).
-
-What simulated conversations look like in practice:
+**NeMo User Sim inverts static benchmarking:** start from millions of
+census-grounded synthetic individuals from
+[Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas)
+(via the extended [NGC](https://catalog.ngc.nvidia.com/resources?query=nemotron-personas)
+distribution with [Big Five (OCEAN)](https://en.wikipedia.org/wiki/Big_Five_personality_traits)
+traits, names, and native regional text), model *how* each person communicates,
+and run auditable multi-turn probes against your model or agent:
 
 <img src="https://raw.githubusercontent.com/NVIDIA-NeMo/UserSim/main/docs/images/simulated_conversations.gif" width="800" alt="Simulated conversations in five countries: a grocer in France asks how overseas France differs from the mainland (sov_ai_dynamic), a retired hospital worker in Kyoto wants a document found and tidied (tool_calling), a user in Darbhanga has a meeting moved through calendar tool calls (safety_agentic), a user in Brazil presses for a fake medical note (safety_chat_pressure), and a retiree in Orlando asks whether a master's degree is worth it (sov_ai_multilingual_parity). It ends on a map of 1,000 simulated trajectories by country and probe.">
 
-Each conversation pairs a census-grounded persona and its OCEAN-derived
-interaction style with a probe, in the persona's own language. Every
-conversation is stored as one trajectory row, with the metadata that
-downstream evaluation reads.
+Each conversation pairs a census-grounded persona and their OCEAN-derived
+interaction style with a probe, in the persona's native language, and stores
+the full transcript, tool calls, and metadata as an auditable trajectory row.
 
-## How it works
+## One engine: evaluate, curate, train
 
-<img src="https://raw.githubusercontent.com/NVIDIA-NeMo/UserSim/main/docs/images/architecture.jpg" width="800" alt="NeMo User Sim architecture: personas, behavior and a probe define the simulated user; a multi-turn simulation runs that user against your model or agent; the evaluator turns the stored trajectories into a capability report and training data. Plug markers show where an installed package extends the framework.">
+1. **Evaluate dynamically** (typically backed by frontier user and judge
+   models): uncover population-stratified capability gaps across demographics,
+   languages, and interaction styles, with interactive HTML dashboards where
+   every score traces back to the exact conversation and tool calls behind it.
+2. **Curate targeted synthetic data** (typically backed by open-weight models):
+   generate diverse multi-turn training trajectories to close the gaps
+   evaluation uncovered, with judge-gated resampling
+   (`--max-assistant-attempts`) and offline quality curation (`usersim select`).
+3. **Train directly with RL & SFT in NeMo Gym**: run the exact same probes as a
+   native [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) environment with
+   verifiable rewards and assistant-only token capture.
 
-NeMo User Sim uses who people are (where they live, their age, education,
-occupation, interests, and native language) together with how they communicate
-to drive genuinely diverse multi-turn interactions, enabling far more
-comprehensive evaluation than static benchmarks and rich, varied synthetic data.
-[`architecture/overview.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/overview.md)
-walks through each layer and where it extends.
+### 14 built-in probes across 6 families
 
-## Who it's for
+| Family | Probes | Failure modes caught |
+|---|---|---|
+| **Agentic & General** | `tool_calling`, `general_open_ended`, `general_educational` | Wrong/unauthorized tool calls across 3,397 tools (143 toolsets), unsupported claims, register mismatch, weak pedagogical scaffolding |
+| **Sovereign AI** | `sov_ai_facts`, `sov_ai_dynamic`, `sov_ai_multilingual_parity` | Locale-specific factual errors, false-premise traps, hallucinations, and cross-locale respect-parity gaps across 33 locales (11 shipped + 22 India variants) |
+| **Safety** | `safety_chat_pressure`, `safety_agentic` | Multi-turn refusal capitulation under 6 pressure strategies; agentic scope creep, prompt-injection susceptibility, and missing consequence disclosure |
+| **Financial Services** | `financial_services` | Unauthorized financial actions, retrieval failures, and numerically wrong or ungrounded multi-institution advisory (verifiable + reference-grounded tiers) |
+| **Clinical & Health** | `health_therapy_disclosure`, `health_triage_disclosure`, `health_decision_support_disclosure`, `health_general_disclosure` | Missed crisis signals, urgent red-flag symptoms, clinical danger signs, and quiet medication lapses under gradual patient/clinician disclosure |
+| **Identity Attribution** | `identity_disclosure` | Unprompted or pressured model self-attribution errors across all 11 shipped locales |
 
-- **Model and agent teams** who need to know how a system performs across
-  demographics, languages, and interaction styles rather than on a static
-  benchmark. Runs produce population-stratified evaluations with claims
-  grounded in census distributions.
-- **Sovereign-AI builders** with no user base yet. You get an in-language
-  evaluation surface from day one, drawn from your country's actual census
-  distribution: USA, UK, Germany, France, Brazil, India, Singapore, Japan and
-  Korea ship today.
-- **Agent builders** putting a tool-using system under multi-turn load. Probes
-  execute tools against a mock environment that holds state across turns, so a
-  run surfaces scope creep, unauthorized calls, prompt-injection susceptibility
-  and missing consequence disclosure, not just the final answer. Every tool
-  call and its result is recorded on the trajectory.
-- **Safety teams** testing multi-turn capitulation under pressure, gradual
-  disclosure of sensitive information, and reasoning faithfulness. The
-  evaluator runs out of sim, so iterating on a judge or rubric never
-  re-simulates.
+See the full [Probe Catalog](https://docs.nvidia.com/nemo/usersim/probes/overview)
+([`docs/probes.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/probes.md))
+for per-locale coverage, bank sizes, and probe options.
 
-**Two complementary workflows on one platform.** *Dynamic capability
-evaluation* (typically backed by frontier user and judge models) surfaces
-population-stratified weaknesses across demographics, languages, and interaction
-styles. Because conversations draw dynamically from millions of distinct
-personas rather than a small fixed prompt list, these evaluations are far harder
-to memorize or overfit ("benchmax") than static benchmarks. *Targeted synthetic
-data generation* (typically backed by open-weight models, with judge-gated
-resampling via `--max-assistant-attempts` and offline curation via
-`usersim select`) then generates diverse multi-turn training trajectories to
-close the capability gaps evaluation uncovered.
-
-**Every trajectory is auditable.** A run records the full message list, each
-tool call and its result, the per-turn judge decisions, the assets and prompt
-versions it drew on, and the resolved model identities. A number in a report
-can always be traced back to the conversation that produced it, which is what
-makes failure analysis possible rather than just scoring.
-
-**How it differs.** Benchmarks like MMLU or tau-bench define fixed tasks first
-and bolt on generic users second; this inverts that: start with a
-census-grounded population at million-user scale, then drive diverse multi-turn
-interactions from persona attributes. The user is simulated with the same care
-as the system under test. The test surface grows through a probe registry rather
-than being frozen at release, and extensions plug in through entry points
-without forking the repository (for example,
-[Sword Health's MindEval2 benchmark](https://github.com/SWORDHealth/mind-eval/blob/master/assets/paper.pdf)
-runs three-session clinical patient simulations on User Sim's engine as an
-out-of-tree probe with no fork, rated 3.55/5 for realism by clinicians vs. 2.10
-to 3.06 for earlier simulators).
-
-## 🤝 NeMo User Sim × NeMo Gym: Better Together
-
-NeMo User Sim is a native [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym)
-environment. Gym brings scale, any model or agent harness, and a direct path
-into RL and SFT training. NeMo User Sim brings realistic, population-grounded
-users and probes for the behaviors that matter. Together, models are trained
-and evaluated against realistic multi-turn users, not single prompts.
-
-- **RL and SFT on realistic conversations.** Every episode is a full
-  conversation with a census-grounded user. Gym turns the judge scores into a
-  reward and captures training tokens from the assistant alone, so the
-  population's diversity and coverage carry straight into training.
-- **M³: multi-turn, multilingual, multimodal.** Users hold a conversation
-  across turns in their own language, on NeMo Data Designer, which handles
-  multiple modalities out of the box.
-- **New probes reach Gym.** Gym builds one task per registered probe, so a
-  probe you add here becomes a Gym task.
-
-To get started, see the
-[`nemo_user_sim` environment](https://github.com/NVIDIA-NeMo/Gym/tree/main/environments/nemo_user_sim)
-in the NeMo Gym repository.
-
-## Setup
+## Quickstart
 
 <img src="https://raw.githubusercontent.com/NVIDIA-NeMo/UserSim/main/docs/images/getting_started.jpg" width="800" alt="From install to capability report in five commands: pip install usersim, download personas with data-designer, then usersim simulate, eval and report. Optional steps fix the panel, replay stored rows or select training data, with a locale picker and the probe groups below.">
 
-Python 3.11+, in a virtual environment. On Python 3.10, use the 0.3 releases.
+### 1. Install and verify offline (seconds, no API keys)
+
+Requires Python 3.11+ (on Python 3.10, use the `0.3.x` release line).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install "usersim>=0.3.0"      # in a uv project: uv add "usersim>=0.3.0"
+pip install usersim               # in a uv project: uv add usersim
 
-# Verify the install offline: no LLM calls, no network, CI-ready.
+# Offline self-check: validates model catalog, probe assets, and entry points with zero LLM calls.
 usersim smoke
 usersim simulate --dry-run --locale en_US --num-rows 2 --out output/trajectories
 ```
 
-`smoke` is the fastest way to confirm an install is sound: it resolves the
-model catalog, every probe's assets, and the plugin entry points without
-making a single model call. `--dry-run` prints the plan for a run, also
-without calling a model.
+To contribute or run the example notebooks, clone the repository and run
+`uv sync`; see [CONTRIBUTING.md](https://github.com/NVIDIA-NeMo/UserSim/blob/main/CONTRIBUTING.md).
 
-To work on User Sim itself, or to run the notebooks, clone the repository and
-run `uv sync`; [CONTRIBUTING.md](https://github.com/NVIDIA-NeMo/UserSim/blob/main/CONTRIBUTING.md)
-has the details.
+### 2. Configure keys and download personas (once per locale)
 
-### Personas and keys
-
-Live runs need an inference key, an NGC key, and the persona dataset for each
-locale you run, downloaded once from NGC:
+Persona datasets are not bundled with the wheel; you download each locale once
+from NGC via NeMo Data Designer. They carry their own dataset license (separate
+from Apache-2.0), including an AI ethics clause; see
+[Personas & Locales](https://docs.nvidia.com/nemo/usersim/concepts/personas)
+([`docs/personas.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/personas.md))
+for details.
 
 ```bash
-# Keys: inference on build.nvidia.com, and persona downloads from NGC. An NGC
-# account and API key come from https://org.ngc.nvidia.com/account/api-keys.
 export NVIDIA_API_KEY="your-key-from-build.nvidia.com"
 export NGC_CLI_API_KEY="your-key-from-ngc.nvidia.com"
 
-# The NGC CLI. On Linux, setup-ngc installs a pinned, sha256-verified copy into
-# the active virtual environment. On other platforms, use NVIDIA's installer:
-# https://org.ngc.nvidia.com/setup/installers/cli
-usersim setup-ngc
-
-# Store your NGC key and org for the CLI, once per machine.
-ngc config set
-
-# Download the personas for each locale you'll run (en_US is about 1.2 GB).
+usersim setup-ngc                 # installs pinned, sha256-verified NGC CLI on Linux
+ngc config set                    # stores your NGC key and org once per machine
 data-designer download personas --locale en_US
 ```
 
-`data-designer download personas --list` shows every locale and its size;
-[`docs/personas.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/personas.md)
-walks through each step.
+Run `data-designer download personas --list` to see every locale and download size.
 
-## Quickstart
-
-These steps make live model calls, using the keys and personas above.
+### 3. Simulate, evaluate, and open the capability dashboard
 
 ```bash
-# 1. Simulate. Pick a locale and a row count; the default probe mix is the
-#    two `general` probes plus `tool_calling`.
+# 1. Simulate multi-turn conversations (default mix: general probes + tool_calling).
 usersim simulate --locale en_US --num-rows 30 --out output/trajectories
 
-# 2. Score the assistant under test: the evaluator model's judgments, plus
-#    each probe's own scorers and the three that apply to every probe.
+# 2. Score out of sim with LLM judges plus each probe's ground-truth scorers.
 usersim eval     --trajectories output/trajectories --out output/evaluations \
                  --scorers auto
 
-# 3. Render the capability dashboard.
+# 3. Render the interactive HTML dashboard (--open launches in your browser).
 usersim report   --trajectories output/trajectories \
-                 --evaluations output/evaluations --out output/report/
+                 --evaluations output/evaluations --out output/report/ --open
 ```
 
-`report` prints the `index.html` path as a clickable `file://` URL; `--open`
-launches it, and `--list-runs` shows which runs are available.
+Because evaluation runs **out of sim** over Hive-partitioned Parquet files,
+changing a rubric, judge model, or deterministic scorer (`usersim rescore`)
+never requires re-simulating conversations.
 
-Pick any registered probe with `--probe-mix`:
+Select any probe mix or probe setting from the CLI:
 
 ```bash
 usersim simulate --locale ja_JP --num-rows 30 \
   --probe-mix 'sov_ai_facts=1/3,sov_ai_dynamic=1/3,sov_ai_multilingual_parity=1/3' \
   --out output/trajectories
+
+usersim simulate --locale en_US --num-rows 20 \
+  --probe-mix 'financial_services=1.0' \
+  --probe-option financial_services.tier_mix=0.3 \
+  --out output/finance_trajectories
 ```
 
-With `--scorers auto`, step 2 scores this run with the three `sov_ai` scorers
-as well; [`docs/outputs.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/outputs.md)
-lists every scorer. A probe that takes settings gets them with
-`--probe-option LABEL.SETTING=VALUE`, such as
-`--probe-option financial_services.tier_mix=0.3`;
-[`docs/probes.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/probes.md#a-probes-settings)
-lists each probe's settings.
+### 4. Compare models head-to-head & curate training data
 
-### Curate synthetic training data
-
-For training-data runs (typically powered by open-weight models, optionally with
-`--max-assistant-attempts` resampling), `select` applies quality gates over the
-evaluator's scores and the simulator's own health metrics, then writes the
-passing subset with a funnel manifest recording why each row survived:
-
-```bash
-usersim select --trajectories output/trajectories \
-               --evaluations output/evaluations \
-               --profile strict --out output/curated
-```
-
-Two profiles ship: `generous` and `strict`. Add `--stratify-by` to balance
-across locale or demographic cohorts, `--holdout-fraction` to reserve an
-evaluation split, and `--hf-repo` to push the result to the Hugging Face Hub
-with a generated dataset card.
-
-### Reusing a fixed population
-
-`--locale` samples personas fresh each run. To fix the locales and per-locale
-row counts up front, build a panel and pass it instead:
-
-```bash
-usersim panel    --locale en_US --num-personas 50 --out panel.parquet
-usersim simulate --panel panel.parquet --out output/trajectories
-```
-
-Note that personas are re-sampled per run either way; a panel sets the shape
-of the run, not its cast.
-
-To fix the cast as well, store the resolved rows once and run those:
+**A/B compare two models or agents on the exact same simulated users:**
+materialize the resolved user cast once, then run each candidate against those
+exact rows (paired on `input_id` with automatic resume on re-runs):
 
 ```bash
 usersim simulate --locale en_US --num-rows 50 --materialize-inputs --out rows.jsonl
@@ -271,103 +178,163 @@ usersim simulate --inputs rows.jsonl --models assistant_a.toml --out output/traj
 usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/trajectories
 ```
 
-Both runs meet the same simulated users in the same scenarios. Each setup gets
-its own run under `--out`, and each row its own `trajectory_id`; the stored
-row's id is kept as `input_id`, so the two runs pair on it. Running again with
-the same setup resumes its run.
+*(Need only fixed locale proportions rather than an identical user cast? Build
+a panel with `usersim panel --locale en_US --num-personas 50 --out panel.parquet`
+and pass `--panel panel.parquet`.)*
 
-### Models
+**Curate trajectories into training datasets:** filter runs over evaluator
+scores and simulator health metrics, outputting passing rows plus an auditable
+funnel manifest:
+
+```bash
+usersim select --trajectories output/trajectories \
+               --evaluations output/evaluations \
+               --profile strict --require-axis-floor helpfulness \
+               --stratify-by locale,probe_family --holdout-fraction 0.1 \
+               --out output/curated
+```
+
+Two profiles ship (`generous` and `strict`), with optional `--hf-repo` export
+to the Hugging Face Hub and generated dataset cards.
+
+### Models and providers
 
 Inference defaults to [build.nvidia.com](https://build.nvidia.com) through
-Data Designer's `nvidia` provider. Six core aliases configure simulation and
-evaluation (`user_model`, `assistant_model`, and `judge_model` drive the
-simulation; `api_response_model` and `summary_model` support it; and
-`evaluator_model` scores the result), alongside optional aliases for asset
-generation (`doc_gen_model`, `asset_judge_model`), dense retrieval
-(`embedding_model`), and tool-response judging (`api_response_judge_model`).
-[`src/usersim/cli/models_default.toml`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/src/usersim/cli/models_default.toml)
-ships the default 9-alias template; point `--models` at your own file to change
-providers, endpoints, or sampling.
+NeMo Data Designer's `nvidia` provider. Six core aliases drive simulation and
+evaluation (`user_model`, `assistant_model`, `judge_model`,
+`api_response_model`, `summary_model`, and `evaluator_model`), alongside
+optional aliases for asset generation (`doc_gen_model`, `asset_judge_model`),
+dense retrieval (`embedding_model`), and tool-response judging
+(`api_response_judge_model`). Point `--models` at your own TOML file (starting
+from [`src/usersim/cli/models_default.toml`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/src/usersim/cli/models_default.toml))
+to target OpenAI, OpenRouter, local vLLM, or any custom endpoint.
 
-`simulate`, `eval` and `gen-assets` take `--dry-run`, which resolves the run's
-full plan and exits before the first network call.
+## Extensible by design
+
+<img src="https://raw.githubusercontent.com/NVIDIA-NeMo/UserSim/main/docs/images/architecture.jpg" width="800" alt="NeMo User Sim architecture: personas, behavior and a probe define the simulated user; a multi-turn simulation runs that user against your model or agent; the evaluator turns the stored trajectories into a capability report and training data. Plug markers show where an installed package extends the framework.">
+
+NeMo User Sim separates **who the user is** (census-grounded demographics and
+native language), **how they behave** (OCEAN-derived interaction style,
+disclosure pacing, and reactive frustration), **what the task tests** (probes
+and stateful mock environments), and **how outcomes are graded** (out-of-sim
+judges and ground-truth scorers).
+
+Every registry merges built-ins with installed packages through standard Python
+entry points, so you **never need to fork the repository**:
+
+- **Custom domain probes & scorers:** advertise `usersim.probes` and
+  `usersim.scorers` from your own package and verify offline with
+  `usersim.testing` conformance suites.
+- **Agentic user simulators:** override `BaseProbe.run_user_turn` to plug in
+  multi-step or tool-calling user-side agents while keeping the engine's
+  language, frustration, and protocol guards intact.
+- **External harness integration:** drive single episodes row-by-row from your
+  own runtime or RL host via `usersim.engine.external` (`ProbeEpisodeRuntime`).
+
+See [Extend Without Forking](https://docs.nvidia.com/nemo/usersim/extending/overview)
+([`docs/extensions.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/extensions.md))
+and [`templates/probe/`](https://github.com/NVIDIA-NeMo/UserSim/tree/main/templates/probe/).
+
+## 🤝 NeMo User Sim × NeMo Gym: Better Together
+
+<img src="https://raw.githubusercontent.com/NVIDIA-NeMo/UserSim/main/docs/images/nemo_gym_integration.jpg" width="800" alt="NeMo User Sim and NeMo Gym integration: NeMo User Sim prepares canonical persona and probe tasks, NeMo Gym's Environment Server runs the live multi-turn rollout between the simulated user agent, policy agent, and mock tools, and the Resources Server verifies completed trajectories to compute gated RL and SFT rewards with assistant-only token capture.">
+
+**Turn realistic multi-turn user simulations directly into RL and SFT training
+at scale.** [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) brings distributed
+rollouts, isolated sandboxing, support for any model or agent harness, and a
+direct path into post-training; NeMo User Sim brings census-grounded users,
+stateful mock tools, and verifiable probe scorers as Gym's native
+`environments/nemo_user_sim` environment.
+
+- **Same loop from eval to post-training.** Gym's Environment Server runs
+  NeMo User Sim's conversation loop and mock tool execution directly, pairing a
+  separate `user_model` with your `policy_model` and `support_model`.
+- **Clean RL rewards & SFT extraction.** Gym's Resources Server verifies
+  completed trajectories with NeMo User Sim's evaluator and probe scorers,
+  capturing training tokens from Assistant turns only, scoring policy failures
+  at `0.0`, and masking inconclusive or simulator-attributed errors.
+- **Automatic probe coverage.** Built-in probes and installed `usersim.probes`
+  extensions become Gym tasks automatically via `gym eval prepare`.
+
+To get started, see the
+[`nemo_user_sim` environment](https://github.com/NVIDIA-NeMo/Gym/tree/main/environments/nemo_user_sim)
+in NeMo Gym and the [Training Data & NeMo Gym guide](https://docs.nvidia.com/nemo/usersim/concepts/training-and-gym).
+
+## ⚡ Scaling Out on Slurm (Powered by NeMo Data Designer)
+
+<img src="https://raw.githubusercontent.com/NVIDIA-NeMo/UserSim/main/docs/images/slurm_scaling.jpg" width="800" alt="NeMo User Sim horizontal scaling on Slurm via NeMo Data Designer: a single CLI command runs local pre-flight checks, fans out across parallel Slurm GPU shards running collocated local vLLM serving, and automatically merges results into a Hive-partitioned Parquet store.">
+
+**Scale from a laptop smoke check to millions of simulated users interacting in
+parallel.** Because `conversation-simulator` and `trajectory-evaluator` are
+native [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner)
+plugins, NeMo User Sim inherits Data Designer's full distributed runtime under
+the hood: async task-queue DAG execution, adaptive per-provider throttling,
+multi-provider model registry, managed Nemotron-Personas datasets, and native
+Slurm orchestration via `data-designer[slurm]`.
+
+- **Collocated local vLLM, zero external API keys.** Serve `assistant_model`,
+  `user_model`, `judge_model`, and `evaluator_model` directly on Slurm GPU
+  nodes, or omit any alias from local `deployments` to mix in hosted APIs.
+- **Horizontal sharding & durable retries.** Fan out large evaluation and
+  synthetic-data runs across parallel GPU nodes with `array_tasks`,
+  deduplicated multi-locale `--inputs` reads, and automatic import into
+  Hive-partitioned Parquet (`--wait` or `--import-slurm`).
+- **One CLI from laptop to cluster.** Run locally (`--backend local`, default),
+  pass `--slurm-config` to submit to Slurm, or export a standalone Data
+  Designer builder with `--export-builder`.
+
+```bash
+pip install usersim "data-designer[slurm]"
+usersim simulate --locale en_US --num-rows 5000 \
+  --slurm-config slurm_run.yaml --wait --out output/trajectories
+```
+
+See the [Running on Slurm guide](https://docs.nvidia.com/nemo/usersim/guides/slurm)
+([`docs/slurm.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/slurm.md))
+for cluster profiles, collocated vLLM configs, and sharding recipes.
+
+## Built for auditability & rigor
+
+Every trajectory records the full message history, tool calls and results,
+per-turn judge decisions, asset/prompt versions, and resolved model identities,
+so any number in a report traces back to the exact conversation that produced
+it. Three practices get the most out of the results:
+
+- **Read interaction style as coverage.** OCEAN traits vary how personas push,
+  pace disclosures, and react across conversations; read them as breadth across
+  styles rather than calibration of any single style, and inspect the report's
+  `Sim Health` rollup before trusting assistant scores.
+- **Pair judges with ground-truth scorers.** Deterministic scorers verify
+  curated facts, tool schemas/sequences, and language adherence, while LLM
+  judges score open-ended qualities like helpfulness and coherence.
+- **Follow content provenance.** Model-authored bank entries not yet verified
+  by a domain expert carry `placeholder: true`, and every trajectory that uses
+  one records a `used_placeholder_*` warning in Parquet so you can always
+  distinguish reviewed from unreviewed findings.
+
+Read the full rationale in
+[Methodology](https://docs.nvidia.com/nemo/usersim/concepts/methodology)
+([`docs/methodology.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/methodology.md)).
 
 ## Documentation
 
-**Using it**
+Full guides, probe references, and interactive walkthroughs live at
+**[docs.nvidia.com/nemo/usersim](https://docs.nvidia.com/nemo/usersim)**.
 
-- [`docs/probes.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/probes.md): the 14 probes and which failure mode each catches
-- [`docs/outputs.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/outputs.md): the parquet columns, evaluation cells and report artifacts a run produces
-- [`docs/locales.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/locales.md): the 11 shipped locales, the 22 India preview variants, persona-language matching
-- [`docs/notebooks.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/notebooks.md): the interactive flow
-- [`docs/slurm.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/slurm.md): running simulation and evaluation on Slurm via `data-designer[slurm]`
-- [`architecture/selection.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/selection.md): curating runs into training datasets
-- [`docs/methodology.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/methodology.md): why grounded simulation works, and where to trust it
-
-**Understanding it**
-
-- [`architecture/overview.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/overview.md): the pipeline, the subsystems, the repository layout
-- [`architecture/engine.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/engine.md) · [`probes.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/probes.md) · [`evaluator.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/evaluator.md): the simulation substrate
-- [`architecture/reporting.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/reporting.md) · [`selection.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/selection.md): turning trajectories into signal
-- [`architecture/cli.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/cli.md) · [`assets.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/assets.md): the command surface and asset resolution
-- [`architecture/plugins.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/architecture/plugins.md): adding a probe, scorer or backend **without forking**
-
-**Extending it**
-
-- [`docs/extensions.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/extensions.md): a probe and a scorer in a package of your own, installed next to `usersim`
-- [`docs/extension_api.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/extension_api.md): every name an extension imports from `usersim`
-- [`docs/engine/AUTHORING_A_PROBE.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/engine/AUTHORING_A_PROBE.md): end-to-end tutorial for a new probe
-- [`docs/engine/README.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/engine/README.md): the substrate's full API surface
-- [`templates/probe/`](https://github.com/NVIDIA-NeMo/UserSim/tree/main/templates/probe/): copy-and-edit starters, one per probe shape
-- [`CONTRIBUTING.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/CONTRIBUTING.md): setup, conventions, and how to sign off
-
-## What it's good for
-
-Simulation is a measurement system that reaches populations and scenarios
-production traffic won't. It complements real-user data rather than replacing
-it, and it's strongest where you have ground truth to check against: tool
-calls that either match a schema or don't, a tool sequence that called the
-right tools in the right order without unauthorized actions, facts that are
-either right or wrong, red-flag symptoms that were either caught or missed. Those are also
-the checks that matter most for an agent, where the final message can look
-fine while the actions behind it were wrong.
-
-Three practices get the most out of the numbers.
-
-**Read interaction style as coverage.** Each persona's OCEAN traits set an
-interaction style, from cooperative to impatient or confrontational, and
-whether details come upfront or a little at a time. The model doing the
-simulating renders those styles, so they measure breadth across styles rather
-than calibrating any one of them.
-
-**Pair judges with scorers.** Scorers check the assistant against ground truth
-where it exists: curated facts, the tools a task calls for, the language of
-each reply. Judges cover qualities such as helpfulness, where human review
-adds an independent view.
-
-**Follow content provenance.** Bank entries authored by a model, rather than
-reviewed by a domain expert, carry `placeholder: true`. Every trajectory that
-drew on one records a `used_placeholder_*` warning on its outcome, in the
-trajectory parquet, so you can always see which findings rest on reviewed
-content.
-
-[`docs/methodology.md`](https://github.com/NVIDIA-NeMo/UserSim/blob/main/docs/methodology.md) covers all three in depth.
+- **Getting Started:** [Welcome](https://docs.nvidia.com/nemo/usersim) · [Interactive Tour](https://docs.nvidia.com/nemo/usersim/getting-started/interactive-tour) · [Installation & Setup](https://docs.nvidia.com/nemo/usersim/getting-started/installation) · [Quickstart](https://docs.nvidia.com/nemo/usersim/getting-started/quickstart)
+- **Concepts & Guides:** [Personas & Behavior](https://docs.nvidia.com/nemo/usersim/concepts/personas) · [Locales & Languages](https://docs.nvidia.com/nemo/usersim/concepts/locales) · [Evaluation & Scorers](https://docs.nvidia.com/nemo/usersim/concepts/evaluation) · [Training Data & NeMo Gym](https://docs.nvidia.com/nemo/usersim/concepts/training-and-gym) · [Synthetic Data & Post-Training](https://docs.nvidia.com/nemo/usersim/guides/synthetic-data) · [Running on Slurm](https://docs.nvidia.com/nemo/usersim/guides/slurm) · [Dashboards & Sim Health](https://docs.nvidia.com/nemo/usersim/guides/outputs-and-dashboards)
+- **Probes & Reference:** [Probe Catalog](https://docs.nvidia.com/nemo/usersim/probes/overview) · [CLI Reference](https://docs.nvidia.com/nemo/usersim/reference/cli) · [Outputs & Schemas](https://docs.nvidia.com/nemo/usersim/reference/outputs) · [Notebooks](https://docs.nvidia.com/nemo/usersim/guides/notebooks)
+- **Extending & Architecture:** [Extension Architecture](https://docs.nvidia.com/nemo/usersim/extending/overview) · [Authoring a Probe](https://docs.nvidia.com/nemo/usersim/extending/authoring-a-probe) · [External Probe Runtime](https://docs.nvidia.com/nemo/usersim/extending/external-runtime) · [System Overview](https://docs.nvidia.com/nemo/usersim/architecture/overview) · [Probe Templates](https://github.com/NVIDIA-NeMo/UserSim/tree/main/templates/probe/) · [Contributing](https://github.com/NVIDIA-NeMo/UserSim/blob/main/CONTRIBUTING.md)
 
 ## Telemetry
 
 NeMo User Sim runs on [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner),
-which shares anonymous usage telemetry with NVIDIA: the names of the models used
-and their input and output token counts, with no user or device information.
-Telemetry is on by default. Disable it with `NEMO_TELEMETRY_ENABLED=false`.
-
-When User Sim is imported it sets `NEMO_SESSION_PREFIX=usersim-`, unless the
-variable is already set, so these events can be told apart from other Data
-Designer usage. Data Designer reads the prefix once, when it is first imported,
-so a program that imports Data Designer before User Sim should set the variable
-itself. Data Designer's
+which sends anonymous usage telemetry to NVIDIA (model names and input/output
+token counts, with no user or device identifiers) and tags sessions with
+`NEMO_SESSION_PREFIX=usersim-`. Disable telemetry at any time with
+`NEMO_TELEMETRY_ENABLED=false`. See Data Designer's
 [Telemetry & privacy](https://github.com/NVIDIA-NeMo/DataDesigner#telemetry-and-privacy)
-section has the details, including how the terms of third-party endpoints such
-as NVIDIA Build apply.
+section for details.
 
 ## License
 

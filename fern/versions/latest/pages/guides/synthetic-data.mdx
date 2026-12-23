@@ -55,7 +55,7 @@ usersim select \
   --out output/curated_sft
 ```
 
-- **Quality and Sim Health gates:** `strict` enforces per-axis score floors alongside simulator-health caps (`n_user_role_violations`, `n_user_language_violations`, `n_fourth_wall_triggers`, `n_assistant_inline_failures`), writing a funnel manifest explaining every kept or dropped row.
+- **Quality and Sim Health gates:** `strict` enforces per-axis score floors alongside simulator-health caps (`n_user_role_violations`, `n_user_language_violations`, `n_fourth_wall_triggers`, `n_assistant_inline_failures`), writing a funnel manifest explaining every kept or dropped row. Pass `--require-axis-floor <axis>` (repeatable, corresponding to `SelectionProfile.required_axis_floors`) to hard-drop rows whenever a required axis score is missing or uncomputed.
 - **Balanced diversity:** `--stratify-by` uses deterministic water-filling allocation and top-K ranking within each stratum so high-volume locales or probes do not crowd out harder ones.
 - **Privacy defaults:** `usersim select` exports derived persona attributes (`age_bin`, `interaction_style`) by default and omits verbatim persona narratives and protected attributes unless explicitly opted in via `--schema full` or group tokens (`persona_verbatim`, `persona_protected`).
 

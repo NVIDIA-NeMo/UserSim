@@ -3,7 +3,11 @@ title: "Running on Slurm"
 description: "Scale simulation and evaluation across Slurm clusters with Data Designer's optional Slurm extension, local vLLM serving, and horizontal sharding."
 ---
 
-NeMo User Sim runs on Slurm clusters through [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner)'s optional `data-designer[slurm]` extension. Because `conversation-simulator` and `trajectory-evaluator` are native Data Designer plugins, you can co-locate every model (`assistant_model`, `user_model`, `judge_model`, and `evaluator_model`) locally via vLLM on Slurm with durable attempt tracking, horizontal sharding, and result collection, and zero external API keys.
+NeMo User Sim runs on Slurm clusters through [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner)'s optional `data-designer[slurm]` extension. Because `conversation-simulator` and `trajectory-evaluator` are native Data Designer plugins, User Sim inherits Data Designer's full runtime and scaling stack under the hood (async task-queue DAG, adaptive rate-limit throttling, multi-provider model registry, managed persona datasets, and durable Slurm orchestration). You can co-locate every model (`assistant_model`, `user_model`, `judge_model`, and `evaluator_model`) locally via vLLM on Slurm with durable attempt tracking, horizontal sharding, and result collection, and zero external API keys.
+
+<Frame caption="Horizontal scaling on Slurm via NeMo Data Designer: local pre-flight, parallel GPU shards running collocated vLLM, and automatic merge into Hive-partitioned Parquet.">
+  ![NeMo User Sim horizontal scaling on Slurm via NeMo Data Designer: a single CLI command runs local pre-flight checks, fans out across parallel Slurm GPU shards running collocated local vLLM serving, and automatically merges results into a Hive-partitioned Parquet store.](/images/slurm_scaling.jpg)
+</Frame>
 
 If you want to call a hosted endpoint for specific roles instead (for example, a hosted `judge_model` or `evaluator_model`, or a hosted-only CPU run), omit those aliases from `deployments` (or set `deployments: []`) and configure their providers in Data Designer's provider catalog (see [Using Hosted or Non-Local Models](#using-hosted-or-non-local-models)).
 

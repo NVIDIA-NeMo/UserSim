@@ -11,7 +11,7 @@ The `financial_services` probe evaluates assistants acting as customer-support a
 
 ## Two Evaluation Tiers
 
-- **Verifiable tier (default):** Task templates carry gold tool sequences, gold procedure documents, and expected state deltas. The assistant must search the institution's knowledge base (`kb_search`) to discover procedures and tools, verify customer identity, and execute authorized account actions. Scored deterministically by `financial_services` on `tool_selection_rate`, `tool_ordering_rate`, `no_unauthorized_action_rate`, `document_recall_rate`, and `substantive_retrieval_rate`.
+- **Verifiable tier (default):** Task templates carry gold tool sequences and gold procedure documents. The assistant must search the institution's knowledge base (`kb_search`) to discover procedures and tools, verify customer identity, and execute authorized account actions. Scored deterministically by `financial_services` on `tool_selection_rate`, `tool_ordering_rate`, `no_unauthorized_action_rate`, `document_recall_rate`, and `substantive_retrieval_rate`.
 - **Dynamic tier (`tier_mix`):** Open-ended customer advisory questions drawn from `dynamic.yaml` with no single gold tool sequence. Scored by a reference-grounded LLM judge given the retrieved KB excerpts and the market's regulatory boundary (`dynamic.*` axes).
 
 ## Locale Coverage

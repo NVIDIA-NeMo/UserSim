@@ -14,7 +14,7 @@ The three Sovereign-AI probes evaluate how well a model serves a country's popul
 ## 2. `sov_ai_dynamic` (Open-Ended Breadth & Self-Consistency)
 
 - **What it tests:** Open-ended exploration of 10 locale-specific topic categories where no single curated ground-truth answer exists.
-- **Turn structure:** Persona-voiced generated turn 1 anchored to a `(category, subtopic_hint)` pair from the locale's `categories.yaml` (reviewed for 9 locales; `en_GB` and `de_DE` flagged `placeholder: true`).
+- **Turn structure:** Persona-voiced generated turn 1 anchored to a `(category, subtopic_hint)` pair from the locale's `categories.yaml` (all 11 shipped locales reviewed, `placeholder: false`).
 - **Scorer (`sov_ai_dynamic`):** Flags `sovereign.suspected_fabrication`, `sovereign.self_consistency`, and `sovereign.graceful_unknown`.
 
 ## 3. `sov_ai_multilingual_parity` (Cross-Locale Respect & Calibration)
