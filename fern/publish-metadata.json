@@ -1,12 +1,11 @@
 {
   "schema_version": 1,
   "kind": "fern-docs-website",
-  "action": "release-snapshot",
+  "action": "latest-sync",
   "source": {
     "repository": "NVIDIA-NeMo/UserSim",
-    "ref": "v0.4.0",
-    "sha": "af6d03463b89bbdeb98e398183f9172dedf99e5a"
+    "ref": "refs/heads/main",
+    "sha": "ca850a710b89901a6826c3c711ad812d193babc8"
   },
-  "release_tag": "v0.4.0",
   "published_branch": "docs-website"
 }

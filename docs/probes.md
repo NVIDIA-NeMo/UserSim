@@ -58,8 +58,8 @@ review flag: every probe except `tool_calling` and the two `general_*` probes.
 verified. Every trajectory that draws on one records a `used_placeholder_*`
 warning on its outcome, stored in the trajectory parquet with the scores, so
 you can always tell which results rest on flagged content; for those, SME
-verification is recommended. The `sov_ai_dynamic` taxonomies are reviewed for
-nine locales, with `en_GB` and `de_DE` flagged; the safety and
+verification is recommended. All 11 shipped `sov_ai_dynamic` taxonomies are
+reviewed; the safety and
 multilingual-parity banks mix reviewed and flagged entries; the finance, fact
 and health banks and the identity spec are flagged.
 
