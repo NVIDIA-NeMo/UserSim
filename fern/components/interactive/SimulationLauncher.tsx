@@ -42,6 +42,7 @@ export function SimulationLauncher() {
   const [maxTurns, setMaxTurns] = useState<number>(6);
   const [curateSdg, setCurateSdg] = useState<boolean>(false);
   const [abReplay, setAbReplay] = useState<boolean>(false);
+  const [useSlurm, setUseSlurm] = useState<boolean>(false);
   const [running, setRunning] = useState<boolean>(false);
   const [completed, setCompleted] = useState<number>(0);
   const [copied, setCopied] = useState<boolean>(false);
@@ -81,6 +82,8 @@ export function SimulationLauncher() {
       ]
     : [];
 
+  const slurmFlags = useSlurm ? ` --slurm-config slurm_run.yaml --wait` : ``;
+
   const commandText = abReplay
     ? [
         `# 1. Materialize identical personas and probe inputs offline`,
@@ -88,21 +91,21 @@ export function SimulationLauncher() {
         `  --probe-mix "${probe}=1.0" --materialize-inputs --out rows.jsonl`,
         ``,
         `# 2. Run both candidate models over the exact same rows (paired on input_id)`,
-        `usersim simulate --inputs rows.jsonl --models assistant_a.toml --out output/trajectories`,
-        `usersim simulate --inputs rows.jsonl --models assistant_b.toml --out output/trajectories`,
+        `usersim simulate --inputs rows.jsonl --models assistant_a.toml${slurmFlags} --out output/trajectories`,
+        `usersim simulate --inputs rows.jsonl --models assistant_b.toml${slurmFlags} --out output/trajectories`,
         ``,
         `# 3. Score out of sim and build the capability dashboard`,
-        `usersim eval --trajectories output/trajectories --out output/evaluations --scorers auto`,
+        `usersim eval --trajectories output/trajectories${slurmFlags} --out output/evaluations --scorers auto`,
         `usersim report --trajectories output/trajectories --evaluations output/evaluations --out output/report/`,
         ...selectBlock,
       ].join("\n")
     : [
-        `# 1. Simulate multi-turn trajectories`,
+        `# 1. Simulate multi-turn trajectories${useSlurm ? " across parallel Slurm GPU shards" : ""}`,
         `usersim simulate --locale ${locale} --num-rows ${numRows} --max-turns ${maxTurns} \\`,
-        `  --probe-mix "${probe}=1.0" --out output/trajectories`,
+        `  --probe-mix "${probe}=1.0"${slurmFlags} --out output/trajectories`,
         ``,
         `# 2. Score out of sim (rubric judge + rule-based + probe default_scorers)`,
-        `usersim eval --trajectories output/trajectories --out output/evaluations --scorers auto`,
+        `usersim eval --trajectories output/trajectories${slurmFlags} --out output/evaluations --scorers auto`,
         ``,
         `# 3. Render the offline capability dashboard`,
         `usersim report --trajectories output/trajectories --evaluations output/evaluations --out output/report/`,
@@ -239,6 +242,12 @@ export function SimulationLauncher() {
               <input type="checkbox" checked={curateSdg} onChange={(e) => setCurateSdg(e.target.checked)} />
               <span>
                 Curate synthetic training data (<span className="us-gs-mono">usersim select --profile strict</span>)
+              </span>
+            </label>
+            <label>
+              <input type="checkbox" checked={useSlurm} onChange={(e) => setUseSlurm(e.target.checked)} />
+              <span>
+                Scale on Slurm (<span className="us-gs-mono">--slurm-config slurm_run.yaml --wait</span>)
               </span>
             </label>
           </div>
