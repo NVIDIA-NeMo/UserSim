@@ -50,11 +50,13 @@ SHIPPED_LOCALES: tuple[str, ...] = (
 # pairs from the Unicode block table. Public so the script-dominance
 # helper can iterate over them by name.
 
-# Latin: basic + Latin-1 + Latin Extended-A + Latin Extended-B (covers
-# every accented vowel that French / Portuguese / Spanish use).
+# Latin: basic + Latin-1 (including ordinal indicators ª/º) + Latin Extended-A + Extended-B
+# (covers every accented vowel that French / Portuguese / Spanish / German use).
 LATIN_RANGES: tuple[tuple[int, int], ...] = (
     (0x0041, 0x005A),  # A-Z
     (0x0061, 0x007A),  # a-z
+    (0x00AA, 0x00AA),  # Feminine ordinal indicator (ª)
+    (0x00BA, 0x00BA),  # Masculine ordinal indicator (º)
     (0x00C0, 0x024F),  # Latin-1 Supplement + Latin Extended-A + Extended-B
 )
 
@@ -72,10 +74,14 @@ HIRAGANA_RANGES: tuple[tuple[int, int], ...] = ((0x3040, 0x309F),)
 
 KATAKANA_RANGES: tuple[tuple[int, int], ...] = ((0x30A0, 0x30FF),)
 
-# CJK Unified Ideographs (Han / 漢字 / kanji). Doesn't include CJK Ext A/B/...
-# which are mostly historical / specialty kanji rarely seen in modern text;
-# adding them later is a one-line change.
-HAN_RANGES: tuple[tuple[int, int], ...] = ((0x4E00, 0x9FFF),)
+# CJK Unified Ideographs (Han / 漢字 / kanji) plus the ideographic iteration
+# mark (々), which repeats a preceding kanji in standard Japanese prose.
+# Doesn't include CJK Ext A/B/... which are mostly historical / specialty kanji
+# rarely seen in modern text; adding them later is a one-line change.
+HAN_RANGES: tuple[tuple[int, int], ...] = (
+    (0x3005, 0x3005),  # Ideographic iteration mark (々)
+    (0x4E00, 0x9FFF),  # CJK Unified Ideographs
+)
 
 # ── Indic + Arabic scripts (used by the India language-variant layer) ──────
 # One Unicode block per script. Devanagari (already above) is shared by

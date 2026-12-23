@@ -1903,13 +1903,14 @@ async def dispatch_episode(
     """Run one episode through ``probe.run_dispatch`` with ``cfg``'s per-episode settings installed.
 
     The generator and the hosted runtime run their episodes through here, so a
-    setting that holds for one episode (reasoning replay) is installed in this
-    one place. The settings are context variables, so call it in the task that
-    runs the episode.
+    setting that holds for one episode (reasoning replay and the asset root) is
+    installed in this one place. The settings are context variables, so call it
+    in the task that runs the episode.
     ``dispatch_kwargs`` (``state``, ``seed_state``) pass through to
     ``run_dispatch``.
     """
+    from usersim.engine.core._assets import runtime_assets_dir_scope
     from usersim.engine.core.llm import replay_reasoning_scope
 
-    with replay_reasoning_scope(cfg):
+    with replay_reasoning_scope(cfg), runtime_assets_dir_scope(getattr(cfg, "assets_dir", None)):
         return await probe.run_dispatch(models=models, data=data, cfg=cfg, **dispatch_kwargs)

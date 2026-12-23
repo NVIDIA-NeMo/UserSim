@@ -1,0 +1,68 @@
+---
+title: "Personas & Behavior"
+description: "How Nemotron-Personas datasets and OCEAN personality traits shape realistic simulated users."
+---
+
+import { PersonaExplorer } from "@/components/interactive/PersonaExplorer";
+
+Every simulated user in NeMo User Sim is sampled from [Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas), a collection of census-grounded synthetic populations. Rather than asking a model to invent a generic user, each conversation starts with an individual whose demographics, language, occupation, education, and personality traits are jointly realistic for their country.
+
+<PersonaExplorer />
+
+## Extended NGC Datasets
+
+NeMo User Sim samples the **extended NGC distribution** of Nemotron-Personas, which adds names, OCEAN personality traits, and domain facets beyond the Hugging Face collection. Each persona row carries:
+
+- **Demographics:** name, age, sex, location (city, district, region, country), education level, occupation, and a native-language persona narrative.
+- **OCEAN personality traits:** openness, conscientiousness, extraversion, agreeableness, and neuroticism, each stored with a T-score (`mean = 50`, `sd = 10`, roughly `20` to `80`), categorical `label`, and natural-language `description`.
+- **Derived behavioral profile:** `compute_behavioral_profile()` converts OCEAN traits plus locale-calibrated education, occupation, and age into runtime behavioral controls.
+
+Every row is synthetic, generated through probabilistic graphical models to match census marginals and correlations rather than copied from real individuals.
+
+## OCEAN Personality and First-Class Behavioral Modeling
+
+Demographics alone describe *who* a person is, not *how* they communicate when an assistant hedges, asks clarifying questions, or gets something wrong. Prompting an LLM without an explicit behavioral model collapses almost every simulated user into the same polite, articulate, overly cooperative register.
+
+Rather than inventing ad-hoc persona adjectives, NeMo User Sim grounds its behavioral layer in the [Big Five personality traits (five-factor model, or OCEAN)](https://en.wikipedia.org/wiki/Big_Five_personality_traits), a widely validated empirical framework in psychology and psychometrics that has been independently replicated across cultures over decades of research. It captures personality variation along five continuous dimensions:
+
+- **Openness (O):** curiosity, creativity, and openness to new ideas
+- **Conscientiousness (C):** diligence, organization, and attention to detail
+- **Extraversion (E):** energy, assertiveness, and social interactivity
+- **Agreeableness (A):** warmth, helpfulness, and willingness to cooperate
+- **Neuroticism (N):** sensitivity to stress, irritability, and proneness to anxiety
+
+NeMo User Sim treats **behavioral modeling as a first-class architectural layer** (`usersim.engine.core.behavioral`), normalizing each persona's OCEAN T-scores (`(t_score - 20) / 60` to `[0, 1]`) and combining them with locale-specific education ordinals, occupation, and age to drive five continuous behavioral parameters:
+
+| Derived Parameter | Driven By | Effect on Simulated User |
+|---|---|---|
+| `patience` | Agreeableness (`+0.3`), Neuroticism (`-0.3`) | Controls tolerance for slow turns and how fast reactive frustration escalates |
+| `verbosity` | Extraversion (`+0.35`), Openness (`+0.20`) | Controls how much context and detail the user volunteers per message |
+| `cooperativeness` | Agreeableness (`+0.50`), Conscientiousness (`+0.10`) | Controls willingness to follow multi-step guidance and work with the assistant |
+| `tech_literacy` | Per-locale `education_ordinal`, tech occupation, age | Captures real digital-fluency variation instead of defaulting to engineer-like phrasing |
+| `error_proneness` | Per-locale `education_ordinal`, `tech_literacy` | Models realistic everyday imprecision, typos, and incomplete requests |
+
+### Runtime Behavioral Controls Unlocked Today
+
+From that profile, User Sim shapes every conversation turn through four coordinated mechanisms, each auditable downstream in `Sim Health`:
+
+- **Five OCEAN-grounded interaction styles (`user_interaction_style`):** Maps Agreeableness, Neuroticism, and derived `patience` onto `cooperative`, `neutral`, `impatient`, `frustrated`, or `confrontational`, injected via `<INTERACTION_STYLE>`.
+- **Information disclosure pacing (`disclosure_style`):** Assigns 60% of users `incremental` disclosure (withholding IDs, dates, or secondary details until asked) and 40% `upfront` via `<INFORMATION_DISCLOSURE>`.
+- **Reactive mid-conversation frustration:** Escalates tone dynamically across turns based on baseline style, `patience`, turn count, and assistant quality failures.
+- **Chat realism (`ChatRealism`):** Enforces concise, plain-text chat register (`ASKING` vs. `SHARING_DETAILS`) tailored to English and non-English locales rather than essay-length markdown replies.
+
+### A Foundation for Richer Behavioral Models
+
+OCEAN mapping is the starting layer, not the ceiling. Because the behavioral helpers (`format_behavioral_profile_for_prompt`, `format_interaction_style_instructions`, `format_disclosure_instructions`, `education_ordinal`, `ChatRealism`) are exported on `usersim.extension`, and probes can layer on deterministic pacing Guards (`GuardedMoveMixin`) or custom multi-step user agents (`BaseProbe.run_user_turn`), you can build domain-specific behavioral dynamics directly on top of User Sim's persona substrate (such as gradual clinical disclosure and multi-session patient memory in [Sword Health's MindEval2](/probes/health-disclosure#in-practice-sword-health-mindeval2)).
+
+## Stable Persona Identity
+
+Each persona is assigned a content-hashed `persona_uuid` (`usersim.engine.core.identity`). The same persona carries the same `persona_uuid` across runs, and when you store resolved rows with `usersim simulate --materialize-inputs`, replaying those rows with `--inputs` brings back the exact same cast of simulated users for controlled model comparisons.
+
+## Downloading Persona Datasets
+
+Persona datasets are downloaded once per locale via Data Designer into `~/.data-designer/managed-assets/datasets/`. All 11 shipped locales (`en_US`, `en_IN`, `en_SG`, `en_GB`, `hi_Deva_IN`, `hi_Latn_IN`, `pt_BR`, `fr_FR`, `de_DE`, `ja_JP`, and `ko_KR`) have managed NGC datasets; the 22 additional India language variants sample directly from `en_IN`. See [Installation & Setup](/getting-started/installation#download-persona-datasets-ngc) for the `setup-ngc`, `ngc config set`, and `data-designer download personas` commands.
+
+## Exported Persona Columns and Licensing
+
+- **Export defaults:** `usersim select` writes derived and aggregate persona fields (such as age bin and interaction style) by default, omitting verbatim source persona text and protected attributes (`persona_religion_language_context`) unless explicitly requested via `--schema full` or group tokens (`persona_verbatim`, `persona_protected`).
+- **Licensing:** Persona datasets carry their own license separate from User Sim's Apache-2.0 code license. See [Licenses & Citation](/reference/licenses-and-citation) for full links to the NGC NVIDIA Dataset License Agreement (which includes an AI ethics clause) and Hugging Face CC BY 4.0 terms.

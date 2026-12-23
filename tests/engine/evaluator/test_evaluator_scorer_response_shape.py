@@ -136,10 +136,21 @@ class TestLooksTruncated:
             "This sentence is complete.",
             "Of course!",
             "बहुत खुशी हुई।",  # Devanagari danda terminator
+            "समाप्त॥",  # Devanagari double danda terminator
+            "یہ جملہ مکمل ہے۔",  # Urdu full stop (U+06D4)
+            "کیا آپ مدد کر سکتے ہیں؟",  # Arabic / Urdu question mark (U+061F)
             "了解しました。",  # Japanese full-stop
             "Voici la réponse?",
             "(complete with parens)",
             '"clean closing quote"',
+            "„Ich bin ein Sprachmodell.“",  # German double closing quote (U+201C)
+            "»Ich bin ein Sprachmodell.«",  # German guillemet closing quote (U+00AB)
+            "‚Kurz gesagt.‘",  # German single closing quote (U+2018)
+            "**This sentence ends inside bold.**",
+            "**প্রমাণ অবশ্যই রাখুন।**",
+            "_Wrapped in italics._",
+            "Wie kann ich dir heute helfen? 😊",
+            "**জুমা মোবারক!** 🌿",
         ],
     )
     def test_clean_terminators_not_flagged(self, text: str) -> None:
@@ -150,8 +161,11 @@ class TestLooksTruncated:
         [
             "This sentence ends abru",
             "And then the cat",
+            "**This sentence ends abru**",
+            "This sentence ends abru 😊",
             "(unclosed paren",
             "[unclosed bracket",
+            "(unclosed paren.",
         ],
     )
     def test_truncated_strings_flagged(self, text: str) -> None:

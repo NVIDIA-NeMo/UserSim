@@ -35,6 +35,8 @@ healthy from the source tree.
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from importlib import resources
 from pathlib import Path
@@ -60,6 +62,23 @@ def set_runtime_assets_dir(path: str | Path | None) -> Token[Path | None]:
 def reset_runtime_assets_dir(token: Token[Path | None]) -> None:
     """Restore the previous per-context asset root."""
     _RUNTIME_ASSETS_DIR.reset(token)
+
+
+@contextmanager
+def runtime_assets_dir_scope(path: str | Path | None) -> Iterator[None]:
+    """Install ``path`` as the per-context asset root for the block when set.
+
+    A ``None`` or empty ``path`` leaves any outer override in place. The
+    previous value is restored on exit, also when the block raises.
+    """
+    if not path:
+        yield
+        return
+    token = set_runtime_assets_dir(path)
+    try:
+        yield
+    finally:
+        reset_runtime_assets_dir(token)
 
 
 #: ``os.pathsep``-separated list of additional asset roots, searched ahead

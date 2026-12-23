@@ -38,8 +38,13 @@ opening bracket / parenthesis / quote, or trailing whitespace after a
 mid-sentence fragment.
 
 These checks are language-aware where the rules differ. Japanese
-sentence terminators (。!?) are recognised alongside Latin
-``.!?…``; Hindi uses ``।`` (devanagari danda) plus the Latin set.
+sentence terminators (``。！？``) are recognised alongside Latin
+``.!?…``; Indic scripts use ``।`` and ``॥`` (Devanagari single and
+double danda); Urdu/Arabic uses ``۔`` (Arabic full stop) and ``؟``
+(Arabic question mark). Closing quotation marks include both English/French
+(``"``, ``'``, ``”``, ``’``, ``»``) and German/Central European
+(``“``, ``‘``, ``«``, ``‹``) forms, and trailing markdown emphasis
+delimiters or emoji symbols after a clean boundary are ignored.
 
 ``status_proposal``: ``False`` if any of the three rates is below
 ``1.0`` (strict). The bundle layer applies the configurable threshold.
@@ -50,6 +55,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 from typing import Any
 
 from usersim.engine.evaluator.scorers import register_scorer
@@ -90,15 +96,34 @@ MAX_LIST_ITEMS: int = 5
 MAX_CODE_BLOCK_LINES: int = 5
 
 
-# Sentence terminators we accept as "this turn ended on a clean
-# boundary". Combines Latin terminators, Japanese full stop and
-# question/exclamation marks, and the Devanagari danda used in Hindi
-# and other Indian scripts.
-_SENTENCE_TERMINATORS: frozenset[str] = frozenset([".", "!", "?", "…", "。", "！", "？", "।"])
+# Sentence terminators accepted as a clean turn boundary: Latin, CJK
+# full-width, Devanagari single/double danda, and Urdu/Arabic full stop
+# and question mark.
+_SENTENCE_TERMINATORS: frozenset[str] = frozenset([".", "!", "?", "…", "。", "！", "？", "।", "॥", "۔", "؟"])
 
 # Closing-side characters that we expect to be balanced 1:1 with their
 # opening counterparts. Imbalance suggests truncation.
 _PAIR_OPENERS: dict[str, str] = {"(": ")", "[": "]", "{": "}", "「": "」", "『": "』"}
+
+# Closing brackets and quotation marks (English, French, and German forms).
+# German closing quotes (“ ‘ « ‹) stay out of _PAIR_OPENERS because English
+# uses “ and ‘ as openers.
+_CLOSERS: frozenset[str] = frozenset(_PAIR_OPENERS.values()) | {
+    '"',
+    "'",
+    "”",
+    "’",
+    "»",
+    "“",
+    "‘",
+    "«",
+    "‹",
+}
+
+# Markdown emphasis delimiters that commonly wrap a completed sentence
+# (e.g., "**Done.**") without indicating truncation.
+_TRAILING_MARKUP: frozenset[str] = frozenset({"*", "_"})
+_TRAILING_JOINERS: frozenset[str] = frozenset({"\ufe0e", "\ufe0f", "\u200d"})
 
 
 # ---------------------------------------------------------------------------
@@ -243,21 +268,40 @@ def _is_over_formatted(text: str) -> bool:
     return False
 
 
+def _is_trailing_wrapper(ch: str) -> bool:
+    """True for trailing emphasis markup, emoji/symbol glyphs, or whitespace."""
+    return (
+        ch.isspace()
+        or ch in _TRAILING_MARKUP
+        or ch in _TRAILING_JOINERS
+        or unicodedata.category(ch) in {"So", "Sk", "Me"}
+    )
+
+
+def _strip_trailing_wrappers(text: str) -> str:
+    """Remove trailing markdown emphasis, emoji symbols, and whitespace."""
+    end = len(text)
+    while end > 0 and _is_trailing_wrapper(text[end - 1]):
+        end -= 1
+    return text[:end]
+
+
 def _looks_truncated(text: str) -> bool:
     """Heuristic mid-sentence-cutoff check.
 
     Triggers if the rstripped text either:
-    - ends in a non-terminator non-closing character (mid-word / mid-clause);
+    - after stripping trailing emphasis delimiters and emoji symbols, ends in a
+      non-terminator non-closing character (mid-word / mid-clause);
     - has more openers than closers for any bracket/quote pair.
     """
     stripped = text.rstrip()
     if not stripped:
         return False
-    last_char = stripped[-1]
-    # If it doesn't end in a terminator and doesn't end in a closing
-    # bracket / quote, we suspect truncation.
-    closers = set(_PAIR_OPENERS.values()) | {'"', "'", "”", "’", "»"}
-    ends_clean = (last_char in _SENTENCE_TERMINATORS) or (last_char in closers)
+    core = _strip_trailing_wrappers(stripped)
+    if not core:
+        return True
+    last_char = core[-1]
+    ends_clean = (last_char in _SENTENCE_TERMINATORS) or (last_char in _CLOSERS)
     if not ends_clean:
         return True
     # Bracket-pair imbalance check (cheap).

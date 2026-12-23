@@ -45,6 +45,13 @@ class UserTurnPolicy:
     #: Whether the user speaks once more after the assistant's last turn. Only the probe's
     #: ``run_user_turn`` is asked for that reply; the loop's own follow-up never runs there.
     user_replies_after_last_turn: bool = False
+    #: Whether assistant reply length (>800 words) and heading count (>=4 headings) count as
+    #: inline assistant failures. Empty replies and leaked tool-call markup are always flagged.
+    check_response_style: bool = True
+    #: Whether the loop computes escalating frustration cues and injects them into follow-ups.
+    #: Disable when the probe supplies its own reaction cues through
+    #: ``format_followup_user_instructions``.
+    default_frustration_cues: bool = True
 
     def without_ignored_names(self, text: str) -> str:
         """``text`` with ``script_check_ignores`` removed, for the script check."""

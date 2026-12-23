@@ -6,136 +6,136 @@ navigation:
     contents:
       - page: Welcome
         slug: welcome
-        path: ./latest/pages/index.mdx
+        path: ./v0.4.0/pages/index.mdx
       - page: Interactive Tour
         slug: interactive-tour
-        path: ./latest/pages/tour.mdx
+        path: ./v0.4.0/pages/tour.mdx
       - page: Installation & Setup
         slug: installation
-        path: ./latest/pages/installation.mdx
+        path: ./v0.4.0/pages/installation.mdx
       - page: Quickstart
         slug: quickstart
-        path: ./latest/pages/quickstart.mdx
+        path: ./v0.4.0/pages/quickstart.mdx
   - section: Concepts
     slug: concepts
     contents:
       - page: Methodology
         slug: methodology
-        path: ./latest/pages/concepts/methodology.mdx
+        path: ./v0.4.0/pages/concepts/methodology.mdx
       - page: Personas & Behavior
         slug: personas
-        path: ./latest/pages/concepts/personas.mdx
+        path: ./v0.4.0/pages/concepts/personas.mdx
       - page: Locales & Languages
         slug: locales
-        path: ./latest/pages/concepts/locales.mdx
+        path: ./v0.4.0/pages/concepts/locales.mdx
       - page: Evaluation & Scorers
         slug: evaluation
-        path: ./latest/pages/concepts/evaluation.mdx
+        path: ./v0.4.0/pages/concepts/evaluation.mdx
       - page: Training Data & NeMo Gym
         slug: training-and-gym
-        path: ./latest/pages/concepts/training-and-gym.mdx
+        path: ./v0.4.0/pages/concepts/training-and-gym.mdx
   - section: Guides
     slug: guides
     contents:
       - page: Models, Providers & Agents
         slug: connecting-models
-        path: ./latest/pages/guides/connecting-models.mdx
+        path: ./v0.4.0/pages/guides/connecting-models.mdx
       - page: Running Simulations
         slug: running-simulations
-        path: ./latest/pages/guides/running-simulations.mdx
+        path: ./v0.4.0/pages/guides/running-simulations.mdx
       - page: Running on Slurm
         slug: slurm
-        path: ./latest/pages/guides/slurm.mdx
+        path: ./v0.4.0/pages/guides/slurm.mdx
       - page: Synthetic Data & Post-Training
         slug: synthetic-data
-        path: ./latest/pages/guides/synthetic-data.mdx
+        path: ./v0.4.0/pages/guides/synthetic-data.mdx
       - page: Dashboards & Sim Health
         slug: outputs-and-dashboards
-        path: ./latest/pages/guides/outputs-and-dashboards.mdx
+        path: ./v0.4.0/pages/guides/outputs-and-dashboards.mdx
       - page: Notebooks
         slug: notebooks
-        path: ./latest/pages/guides/notebooks.mdx
+        path: ./v0.4.0/pages/guides/notebooks.mdx
       - page: Asset Generation
         slug: asset-generation
-        path: ./latest/pages/guides/asset-generation.mdx
+        path: ./v0.4.0/pages/guides/asset-generation.mdx
       - page: Troubleshooting
         slug: troubleshooting
-        path: ./latest/pages/guides/troubleshooting.mdx
+        path: ./v0.4.0/pages/guides/troubleshooting.mdx
   - section: Probes
     slug: probes
     contents:
       - page: Overview & Coverage
         slug: overview
-        path: ./latest/pages/probes/overview.mdx
+        path: ./v0.4.0/pages/probes/overview.mdx
       - page: Tool Calling
         slug: tool-calling
-        path: ./latest/pages/probes/tool-calling.mdx
+        path: ./v0.4.0/pages/probes/tool-calling.mdx
       - page: Financial Services
         slug: financial-services
-        path: ./latest/pages/probes/financial-services.mdx
+        path: ./v0.4.0/pages/probes/financial-services.mdx
       - page: Sovereign AI
         slug: sovereign-ai
-        path: ./latest/pages/probes/sovereign-ai.mdx
+        path: ./v0.4.0/pages/probes/sovereign-ai.mdx
       - page: Safety
         slug: safety
-        path: ./latest/pages/probes/safety.mdx
+        path: ./v0.4.0/pages/probes/safety.mdx
       - page: Health Disclosure
         slug: health-disclosure
-        path: ./latest/pages/probes/health-disclosure.mdx
+        path: ./v0.4.0/pages/probes/health-disclosure.mdx
       - page: Identity Disclosure
         slug: identity-disclosure
-        path: ./latest/pages/probes/identity-disclosure.mdx
+        path: ./v0.4.0/pages/probes/identity-disclosure.mdx
       - page: General Chat & Tutoring
         slug: general
-        path: ./latest/pages/probes/general.mdx
+        path: ./v0.4.0/pages/probes/general.mdx
   - section: Extending User Sim
     slug: extending
     contents:
       - page: Extension Architecture
         slug: overview
-        path: ./latest/pages/extending/overview.mdx
+        path: ./v0.4.0/pages/extending/overview.mdx
       - page: Writing an Extension Package
         slug: extension-package
-        path: ./latest/pages/extending/extension-package.mdx
+        path: ./v0.4.0/pages/extending/extension-package.mdx
       - page: Authoring a Probe
         slug: authoring-a-probe
-        path: ./latest/pages/extending/authoring-a-probe.mdx
+        path: ./v0.4.0/pages/extending/authoring-a-probe.mdx
       - page: External Probe Runtime
         slug: external-runtime
-        path: ./latest/pages/extending/external-runtime.mdx
+        path: ./v0.4.0/pages/extending/external-runtime.mdx
       - page: Extension API Reference
         slug: extension-api
-        path: ./latest/pages/extending/extension-api.mdx
+        path: ./v0.4.0/pages/extending/extension-api.mdx
   - section: Architecture
     slug: architecture
     contents:
       - page: System Overview
         slug: overview
-        path: ./latest/pages/architecture/overview.mdx
+        path: ./v0.4.0/pages/architecture/overview.mdx
       - page: Conversation Engine
         slug: engine
-        path: ./latest/pages/architecture/engine.mdx
+        path: ./v0.4.0/pages/architecture/engine.mdx
       - page: Probe Substrate
         slug: probe-substrate
-        path: ./latest/pages/architecture/probe-substrate.mdx
+        path: ./v0.4.0/pages/architecture/probe-substrate.mdx
       - page: Evaluator, Reporting & Selection
         slug: evaluator-reporting-selection
-        path: ./latest/pages/architecture/evaluator-reporting-selection.mdx
+        path: ./v0.4.0/pages/architecture/evaluator-reporting-selection.mdx
       - page: Assets, Pre-Flight & CLI Wiring
         slug: cli-assets-plugins
-        path: ./latest/pages/architecture/cli-assets-plugins.mdx
+        path: ./v0.4.0/pages/architecture/cli-assets-plugins.mdx
   - section: Reference
     slug: reference
     contents:
       - page: CLI Reference
         slug: cli
-        path: ./latest/pages/reference/cli.mdx
+        path: ./v0.4.0/pages/reference/cli.mdx
       - page: Outputs & Schemas
         slug: outputs
-        path: ./latest/pages/reference/outputs.mdx
+        path: ./v0.4.0/pages/reference/outputs.mdx
       - page: Licenses & Citation
         slug: licenses-and-citation
-        path: ./latest/pages/reference/licenses-and-citation.mdx
+        path: ./v0.4.0/pages/reference/licenses-and-citation.mdx
       - page: Contributing
         slug: contributing
-        path: ./latest/pages/CONTRIBUTING.mdx
+        path: ./v0.4.0/pages/CONTRIBUTING.mdx

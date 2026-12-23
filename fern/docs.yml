@@ -13,7 +13,7 @@ global-theme: nvidia
 # NVIDIA logo assets from the global theme.
 logo:
   href: /nemo/usersim/getting-started/welcome
-  right-text: NeMo User Sim
+  right-text: "🎭 NeMo User Sim"
 
 # NOTE: There is intentionally no `css:` block here. `css` is a theme-owned field:
 # under `global-theme`, Fern replaces it with the theme's stylesheets at publish
@@ -33,6 +33,9 @@ versions:
   path: versions/latest.yml
   slug: latest
 
+- display-name: "v0.4.0"
+  path: versions/v0.4.0.yml
+  slug: v0.4.0
 redirects:
   - source: "/nemo/usersim/getting-started"
     destination: "/nemo/usersim/getting-started/welcome"

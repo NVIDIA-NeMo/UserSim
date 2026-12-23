@@ -1,0 +1,97 @@
+---
+title: "🎭 NeMo User Sim"
+description: "Evaluate and improve LLMs and AI agents with millions of census-grounded simulated users across 33 locales and 14 multi-turn probes."
+---
+
+import { BadgeLinks } from "@/components/BadgeLinks";
+import { WelcomePreview } from "@/components/interactive/WelcomePreview";
+
+<BadgeLinks
+  badges={[
+    {
+      href: "https://github.com/NVIDIA-NeMo/UserSim",
+      src: "https://img.shields.io/badge/github-repo-952fc6?logo=github",
+      alt: "GitHub",
+    },
+    {
+      href: "https://pypi.org/project/usersim/",
+      src: "https://img.shields.io/pypi/v/usersim?color=76b900",
+      alt: "PyPI",
+    },
+    {
+      href: "https://opensource.org/licenses/Apache-2.0",
+      src: "https://img.shields.io/badge/License-Apache_2.0-0074df.svg",
+      alt: "Apache-2.0 License",
+    },
+  ]}
+/>
+
+Simulate a statistically representative population of users, sampled from persona datasets (such as census-grounded [Nemotron-Personas](https://huggingface.co/collections/nvidia/nemotron-personas)), having multi-turn conversations with your model or agentic system. NeMo User Sim powers two complementary workflows before you have production traffic to learn from:
+
+- **Dynamic, diverse, multilingual evaluation:** Benchmark model and agent capabilities across millions of distinct personas, languages, and interaction styles (typically with frontier user and judge models). Because conversations draw dynamically from population-scale diversity rather than a small static prompt list, evaluations are far harder to memorize or game ("benchmax").
+- **Targeted synthetic data generation:** Once evaluation reveals capability gaps across locales, workflows, or user styles, use the same simulation engine (typically with open-weight models) to generate diverse multi-turn training trajectories for offline SFT/preference curation or online RL.
+
+**14 probes · 33 registered locales across 9 countries and 20 languages (11 shipped + 22 India variants) · 8M+ census-grounded personas · 3,397 tools across 143 toolsets · 12 evaluator scorers**
+
+<WelcomePreview />
+
+## Why Population-Grounded Simulation?
+
+Static benchmarks define fixed tasks first and bolt on generic prompts second. Because those prompt sets are small and fixed, models increasingly overfit them ("benchmaxing") while still breaking on real-world users across locales, demographics, interaction styles, and multi-turn agentic edge cases. Prompting an LLM to "act as a user" does not close that gap either: it produces unrealistically polite, articulate, homogeneous users.
+
+**NeMo User Sim inverts that:** it draws from millions of distinct personas (where people live, their education, occupation, interests, and native language) and models how they communicate to drive genuinely diverse multi-turn interactions. That population-scale diversity makes dynamic capability evaluation much harder to game and produces the varied synthetic training data needed to close capability gaps across four layered stages:
+
+1. **Persona sampling:** Draw statistically representative individuals from persona datasets (such as census-grounded Nemotron-Personas) written natively in each region's language.
+2. **Behavioral modeling:** Map each persona's [Big Five (OCEAN)](/concepts/personas#ocean-personality-and-first-class-behavioral-modeling) personality traits (Openness, Conscientiousness, Extraversion, Agreeableness, Neuroticism) to an interaction style (`cooperative` through `confrontational`), disclosure pacing, and reactive frustration.
+3. **Task & capability probing:** Pair each persona with one of 14 probes covering open-ended chat, tutoring, sovereign-AI knowledge, multi-turn safety pressure, tool calling, financial workflows, clinical disclosure, and identity attribution, letting the persona approach the task in their own voice.
+4. **Out-of-sim evaluation & curation:** Score stored trajectories out of band with LLM judge ensembles and per-probe scorers, or filter synthetic-data runs into quality-gated training datasets without re-simulating conversations.
+
+<Frame caption="Simulated multi-turn conversations across France, Japan, India, Brazil, and the USA, pairing census-grounded personas and OCEAN styles with distinct probes.">
+  ![Simulated conversations in five countries across five probes, ending on a map of 1,000 simulated trajectories.](/images/simulated_conversations.gif)
+</Frame>
+
+## Four Architectural Pillars
+
+- **Population-first simulation with measurable simulator health.** Every report includes a `Sim Health` rollup (D1-D4 behavioral realism diagnostics, MATTR lexical diversity, and per-actor failure attribution) so you verify whether the *simulator* behaved before trusting assistant scores.
+- **Out-of-sim evaluation separation.** Trajectories land in Hive-partitioned Parquet files (`run=/locale=/probe_family=`). Evaluation reads those files out of band, letting you change judges, rubrics, or model-free scorers (`usersim rescore`) without paying to re-simulate.
+- **One loop from laptop smoke checks to Slurm scale and RL training.** Built as native [NeMo Data Designer](https://github.com/NVIDIA-NeMo/DataDesigner) plugins, the exact same conversation loop runs locally (`--backend local`), scales horizontally across GPU clusters with collocated vLLM serving via the built-in [Slurm backend](/guides/slurm) (`--backend slurm`, zero external API keys), and powers online [NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) RL rollouts through `ProbeEpisodeRuntime` with zero harness drift.
+- **Proven in production with zero-fork extensibility.** Per-entry `placeholder` and machine-translation markers flow directly into capability cells so you always know which numbers rest on reviewed content. Seven `usersim.*` entry-point groups plus `usersim.testing` conformance suites let you ship domain probes, scorers, or backends in your own package. NeMo User Sim is used to vet and improve NVIDIA's **Nemotron 3** and **Nemotron 4** model series alongside external benchmarks such as [Sword Health's MindEval2](/probes/health-disclosure#in-practice-sword-health-mindeval2) (which runs three-session clinical patient simulations as an out-of-tree probe with no fork, rated 3.55/5 for realism by clinicians vs. 2.10 to 3.06 for earlier simulators).
+
+<Frame caption="Each layer is independent and extensible through standard Python entry points.">
+  ![NeMo User Sim four-layer architecture: personas, behavior, probes, multi-turn simulation, and out-of-sim evaluation.](/images/architecture.jpg)
+</Frame>
+
+## Verify Your Install in Seconds
+
+Install with Python 3.11 or later and run the offline self-check with no API keys or network calls:
+
+```bash
+pip install usersim
+usersim smoke
+usersim simulate --dry-run --locale en_US --num-rows 2 --out output/trajectories
+```
+
+Ready to run live simulations? Follow [Installation & Setup](/getting-started/installation) to configure keys and download personas, then walk through the [Quickstart](/getting-started/quickstart).
+
+## Explore NeMo User Sim
+
+<CardGroup cols={3}>
+  <Card title="Quickstart" icon="rocket" href="/getting-started/quickstart">
+    Go from install to your first capability dashboard in five minutes.
+  </Card>
+  <Card title="Models, Providers & Agents" icon="plug" href="/guides/connecting-models">
+    Point User Sim at NVIDIA Build, OpenAI, OpenRouter, vLLM, or a custom agent harness.
+  </Card>
+  <Card title="Probe Catalog" icon="flask" href="/probes/overview">
+    Explore all 14 built-in probes and their per-locale coverage.
+  </Card>
+  <Card title="Personas & Locales" icon="globe" href="/concepts/personas">
+    Learn how Nemotron-Personas and Big Five (OCEAN) traits drive realistic multi-turn behavior across 33 locales.
+  </Card>
+  <Card title="Training Data & NeMo Gym" icon="graduation-cap" href="/concepts/training-and-gym">
+    Curate trajectories with quality gates or train directly in NeMo Gym RL environments.
+  </Card>
+  <Card title="Extend Without Forking" icon="puzzle-piece" href="/extending/overview">
+    Ship custom probes, scorers, capabilities, and backends through entry points.
+  </Card>
+</CardGroup>

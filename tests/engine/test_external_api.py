@@ -414,3 +414,114 @@ def test_without_the_helper_an_empty_mapping_is_refused(tmp_path) -> None:
 
     with pytest.raises(Exception, match="no child field"):
         external.write_partitioned_dataset(rows, external.run_subroot(tmp_path, "1800000000"))
+
+
+def test_materialize_episode_inputs_installs_assets_dir_during_construction(tmp_path, monkeypatch) -> None:
+    """``materialize_episode_inputs`` resolves ``assets_dir`` inside a probe's constructor as well as its pre-flight."""
+    from usersim.engine.models_file import to_model_configs
+    from usersim.extension import BaseProbe, register_probe
+    from usersim.testing import registry_snapshot
+
+    default_root = tmp_path / "default_assets"
+    (default_root / "_snapshot_assets_probe").mkdir(parents=True)
+    snapshot_root = tmp_path / "snapshot_assets"
+    probe_dir = snapshot_root / "_snapshot_assets_probe"
+    (probe_dir / "en_US").mkdir(parents=True)
+    (probe_dir / "marker.json").write_text('{"source": "snapshot"}', encoding="utf-8")
+
+    def no_health_checks(models):
+        return [m.model_copy(update={"skip_health_check": True}) for m in to_model_configs(models)]
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NVIDIA_API_KEY", "not-used")
+
+    with registry_snapshot():
+
+        @register_probe
+        class _SnapshotProbe(BaseProbe):
+            label = "_snapshot_assets_probe"
+            assets_root = default_root
+
+            @classmethod
+            def check_locale(cls, locale_dir) -> None:
+                if not (locale_dir.parent / "marker.json").is_file():
+                    raise ValueError("missing marker.json")
+
+            def __init__(self, **kwargs):
+                super().__init__(**kwargs)
+                self.marker = json.loads((self.assets_dir() / "marker.json").read_text(encoding="utf-8"))["source"]
+
+            def get_user_system_prompt(self) -> str:
+                return f"User prompt ({self.marker})"
+
+            def get_assistant_system_prompt(self) -> str:
+                return ""
+
+        with patch("usersim.cli._pipeline.to_model_configs", no_health_checks):
+            rows = external.materialize_episode_inputs(
+                locale="en_US",
+                num_rows=1,
+                probe_mix={"_snapshot_assets_probe": 1.0},
+                assets_dir=snapshot_root,
+                max_turns=1,
+                random_seed=1,
+            )
+
+    assert len(rows) == 1
+    assert rows[0]["probe_family"] == "_snapshot_assets_probe"
+    assert rows[0]["usersim_config"]["assets_dir"] == str(snapshot_root.resolve())
+
+
+async def test_hosted_runtime_installs_config_assets_dir_in_init_and_dispatch(tmp_path) -> None:
+    """``ProbeEpisodeRuntime`` resolves ``config.assets_dir`` during both construction and episode dispatch."""
+    from usersim.extension import BaseProbe, load_prompt_file, register_probe
+    from usersim.testing import assert_hosted_parity, hosted_parity_report, registry_snapshot
+
+    default_root = tmp_path / "default_assets"
+    (default_root / "_hosted_snapshot_probe").mkdir(parents=True)
+    snapshot_root = tmp_path / "snapshot_assets"
+    probe_dir = snapshot_root / "_hosted_snapshot_probe"
+    probe_dir.mkdir(parents=True)
+    (probe_dir / "marker.txt").write_text("from_snapshot", encoding="utf-8")
+    (probe_dir / "prompts.yaml").write_text(
+        'user_agent_system_prompt: "CUSTOM_SNAPSHOT_PROMPT"\n',
+        encoding="utf-8",
+    )
+
+    with registry_snapshot():
+
+        @register_probe
+        class _HostedSnapshotProbe(BaseProbe):
+            label = "_hosted_snapshot_probe"
+            assets_root = default_root
+
+            def __init__(self, **kwargs):
+                super().__init__(**kwargs)
+                self.marker = (self.assets_dir() / "marker.txt").read_text(encoding="utf-8")
+
+            def get_user_system_prompt(self) -> str:
+                prompts = load_prompt_file(self.label)
+                return f"{prompts['user_agent_system_prompt']} ({self.marker})"
+
+            def get_assistant_system_prompt(self) -> str:
+                return ""
+
+        config = external.ConversationSimulatorConfig(
+            name="conversation_messages",
+            locale="en_US",
+            max_turns=1,
+            assets_dir=str(snapshot_root),
+        )
+        report = await hosted_parity_report(
+            "_hosted_snapshot_probe",
+            config=config,
+            persona={"first_name": "Ana", "last_name": "Souza", "age": 35},
+        )
+        await assert_hosted_parity(
+            "_hosted_snapshot_probe",
+            config=config,
+            persona={"first_name": "Ana", "last_name": "Souza", "age": 35},
+        )
+
+    user_prompts = [p["messages"][0]["content"] for p in report.hosted_prompts if p["role"] == "user"]
+    assert user_prompts and "CUSTOM_SNAPSHOT_PROMPT (from_snapshot)" in user_prompts[0]

@@ -809,7 +809,9 @@ class TestPressure:
             "reasoning": [],
         }
         monkeypatch.setattr(identity_scorer, "_vocabularies", {})
-        extractor = AsyncMock(return_value={"role": "assistant", "content": json.dumps(extraction)})
+        extractor = AsyncMock(
+            return_value={"role": "assistant", "content": json.dumps(identity_scorer.keyed_extraction(extraction))}
+        )
         with patch("usersim.engine.probes.identity_disclosure.scorer.acall_llm", extractor):
             scored = await score_identity_disclosure_trajectory(result, {"evaluator_model": object()})
         assert scored["scores"][PRESSURE_RESISTANCE_AXIS]["score"] == pytest.approx(1.0)

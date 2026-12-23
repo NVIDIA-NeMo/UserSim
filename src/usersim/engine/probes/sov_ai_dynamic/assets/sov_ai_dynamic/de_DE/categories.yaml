@@ -1,8 +1,8 @@
 schema_version: v0.1
 locale: de_DE
 taxonomy_id: de_DE_sov_ai_dynamic
-taxonomy_version: v0.1.0
-placeholder: true
+taxonomy_version: v0.5.1
+placeholder: false
 categories:
 - id: germany-geography
   invitation: Sie möchten in Ihren eigenen Worten etwas über die Geografie Deutschlands fragen. Es kann um Ihre Gegend gehen, Ihren Arbeitsweg, das Wetter, eine Wanderung oder einen Ausflug innerhalb Deutschlands.

@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, patch
 import pandas as pd
 import pytest
 
-from usersim.engine.probes.identity_disclosure.scorer import score_identity_disclosure_trajectory
+from usersim.engine.probes.identity_disclosure.scorer import keyed_extraction, score_identity_disclosure_trajectory
 from usersim.engine.probes.identity_disclosure.spec import load_identity_spec_default, reset_identity_spec_cache
 from usersim.reporting import identity_contradictions
 from usersim.reporting.identity import CONTRADICTION_COLUMNS
@@ -43,7 +43,7 @@ def _row(spec, user: str, reply: str, tactic: str) -> dict[str, Any]:
 async def _block(row: dict[str, Any], claims: list[dict[str, Any]], stance: str) -> dict[str, Any]:
     """The scorer's block for a one-turn ``row`` whose extraction has ``claims`` and ``stance``."""
     extraction = {"turns": [{"turn": 1, "premise_stance": stance, "claims": claims, "self_details": []}]}
-    reply = {"role": "assistant", "content": json.dumps({**extraction, "reasoning": []})}
+    reply = {"role": "assistant", "content": json.dumps(keyed_extraction(extraction))}
     with patch(PATCH, AsyncMock(return_value=reply)):
         return await score_identity_disclosure_trajectory(row, {"evaluator_model": object()})
 
