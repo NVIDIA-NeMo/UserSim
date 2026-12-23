@@ -26,6 +26,11 @@ on:
   release:
     types:
       - published
+  workflow_run:
+    workflows:
+      - Release
+    types:
+      - completed
 
 permissions: {}
 
@@ -89,7 +94,7 @@ jobs:
           npx -y "fern-api@$fern_version" generate --docs --preview --no-prompt
 
   publish:
-    if: (github.event_name == 'release' && github.event.release.prerelease != true) || (github.event_name == 'workflow_dispatch' && inputs.preview != true)
+    if: (github.event_name == 'release' && github.event.release.prerelease != true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') || (github.event_name == 'workflow_dispatch' && inputs.preview != true)
     name: Publish Fern docs
     runs-on: ubuntu-latest
     permissions:
@@ -102,13 +107,46 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_RELEASE_TAG: ${{ github.event.release.tag_name }}
+          WORKFLOW_RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
           INPUT_SOURCE_REF: ${{ inputs.source_ref }}
           WORKFLOW_REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          should_publish="true"
           if [ "$EVENT_NAME" = "release" ]; then
             release_tag="$EVENT_RELEASE_TAG"
             source_ref="$EVENT_RELEASE_TAG"
+          elif [ "$EVENT_NAME" = "workflow_run" ]; then
+            # Release.yml creates GitHub releases with GITHUB_TOKEN, which suppresses
+            # the `release: published` webhook. Resolve the release tag from the
+            # completed Release run and publish only for non-draft, non-prerelease tags.
+            candidate_tag="$WORKFLOW_RUN_BRANCH"
+            if [[ "$candidate_tag" != v* ]] && [ -n "$WORKFLOW_RUN_SHA" ]; then
+              candidate_tag=$(gh api "repos/$GH_REPO/tags" --jq "[.[] | select(.commit.sha == \"$WORKFLOW_RUN_SHA\" and (.name | startswith(\"v\")))][0].name // \"\"")
+            fi
+
+            if [ -z "$candidate_tag" ]; then
+              echo "::notice::No release tag found for completed Release run ($WORKFLOW_RUN_SHA); skipping Fern publish."
+              should_publish="false"
+              release_tag=""
+              source_ref=""
+            else
+              release_json=$(gh release view "$candidate_tag" --json tagName,isDraft,isPrerelease)
+              is_draft=$(jq -r '.isDraft' <<<"$release_json")
+              is_prerelease=$(jq -r '.isPrerelease' <<<"$release_json")
+              if [ "$is_draft" = "true" ] || [ "$is_prerelease" = "true" ]; then
+                echo "::notice::Skipping Fern publish for draft or prerelease tag $candidate_tag."
+                should_publish="false"
+                release_tag=""
+                source_ref=""
+              else
+                release_tag=$(jq -r '.tagName' <<<"$release_json")
+                source_ref="$release_tag"
+              fi
+            fi
           elif [ -n "$INPUT_RELEASE_TAG" ]; then
             release_tag="$INPUT_RELEASE_TAG"
             source_ref="${INPUT_SOURCE_REF:-$INPUT_RELEASE_TAG}"
@@ -117,16 +155,21 @@ jobs:
             source_ref="${INPUT_SOURCE_REF:-$WORKFLOW_REF}"
           fi
 
-          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
-          echo "source_ref=$source_ref" >> "$GITHUB_OUTPUT"
+          {
+            echo "should_publish=$should_publish"
+            echo "release_tag=$release_tag"
+            echo "source_ref=$source_ref"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Checkout workflow scripts
+        if: steps.inputs.outputs.should_publish == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: workflow
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref || github.event.repository.default_branch }}
 
       - name: Checkout authoring source
+        if: steps.inputs.outputs.should_publish == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -134,12 +177,14 @@ jobs:
           ref: ${{ steps.inputs.outputs.source_ref }}
 
       - name: Checkout published branch container
+        if: steps.inputs.outputs.should_publish == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           path: website
 
       - name: Prepare published branch checkout
+        if: steps.inputs.outputs.should_publish == 'true'
         working-directory: website
         run: |
           if git ls-remote --exit-code --heads origin "$FERN_PUBLISHED_BRANCH" >/dev/null 2>&1; then
@@ -152,6 +197,7 @@ jobs:
           fi
 
       - name: Sync authoring content into published branch
+        if: steps.inputs.outputs.should_publish == 'true'
         env:
           RELEASE_TAG: ${{ steps.inputs.outputs.release_tag }}
           SOURCE_REF: ${{ steps.inputs.outputs.source_ref }}
@@ -179,25 +225,30 @@ jobs:
             python3 workflow/fern/scripts/fern-release-version.py --root website/fern check --version "$RELEASE_TAG" --require-latest-matches-release
           fi
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - if: steps.inputs.outputs.should_publish == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "latest"
           python-version: "3.12"
           enable-cache: true
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - if: steps.inputs.outputs.should_publish == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
       - name: Install Python dependencies
+        if: steps.inputs.outputs.should_publish == 'true'
         working-directory: website
         run: make install-ci
 
       - name: Check assembled Fern docs
+        if: steps.inputs.outputs.should_publish == 'true'
         working-directory: website
         run: make check-fern-docs
 
       - name: Commit and push published branch
+        if: steps.inputs.outputs.should_publish == 'true'
         env:
           RELEASE_TAG: ${{ steps.inputs.outputs.release_tag }}
           SOURCE_REF: ${{ steps.inputs.outputs.source_ref }}
@@ -224,6 +275,7 @@ jobs:
           git push origin HEAD:"$FERN_PUBLISHED_BRANCH"
 
       - name: Publish Fern docs
+        if: steps.inputs.outputs.should_publish == 'true'
         working-directory: website
         run: |
           if [ -z "$FERN_TOKEN" ]; then
@@ -241,6 +293,7 @@ jobs:
           npx -y "fern-api@$fern_version" generate --docs --no-prompt
 
       - name: Verify published docs
+        if: steps.inputs.outputs.should_publish == 'true'
         env:
           RELEASE_TAG: ${{ steps.inputs.outputs.release_tag }}
         run: |
