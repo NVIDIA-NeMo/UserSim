@@ -606,7 +606,7 @@ export function WelcomePreview() {
             <span aria-hidden="true">🎭</span>
             NVIDIA NeMo User Sim
           </div>
-          <div className="us-hero-sim__title">Evaluate and improve models and agents with millions of simulated people</div>
+          <div className="us-hero-sim__title">Evaluate and improve models and agents with millions of simulated users</div>
           <div className="us-hero-sim__sub">
             Census-grounded users from around the world hold multi-turn conversations with your model or agent to uncover capability gaps and generate
             diverse training data. Click a country to inspect a trajectory.

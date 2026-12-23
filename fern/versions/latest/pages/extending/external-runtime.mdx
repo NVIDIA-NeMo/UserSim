@@ -122,3 +122,14 @@ write_partitioned_dataset(trajectory_frame([row]), run_subroot(Path("output/traj
 - **`ConfigError`:** Exported on `usersim.engine.external` (and `usersim.extension`) so hosts can catch configuration errors raised by `model_facades` or `replays_assistant_reasoning`.
 - **`trajectory_frame(rows, *, config=None)`:** Strips `usersim_config` and the full `persona` column (or a custom `config.persona_column`) from `agenerate` or `finalize` rows and JSON-serializes non-Parquet columns while keeping probe list columns intact, matching the schema `usersim simulate` writes. Pass `config=config` for rows from a directly built `ProbeEpisodeRuntime` that do not carry `usersim_config`.
 - **`run_subroot(root, run_id)` & `write_partitioned_dataset(...)`:** Writes Hive-partitioned Parquet files under `<root>/run=<run_id>/locale=.../probe_family=.../` (use a Unix-epoch string `run_id` so `latest_run_id` orders runs cleanly). This writes Parquet files only; use `simulate_episode_inputs` when you also want a run manifest, writer locking, and resume.
+
+## Complete `usersim.engine.external` Export Reference
+
+All 23 public symbols exported on `usersim.engine.external`:
+
+| Group | Exports | Purpose |
+|---|---|---|
+| **Runtime & stepping** | `ProbeEpisodeRuntime`, `ProbeRuntimeDescriptor`, `ActivationRequest`, `ActivationResult`, `ActivationUsage`, `EpisodeLifecycleComplete`, `ExecutedToolCall`, `EpisodeContractError`, `HostRoleModel` | Pause-and-step episode execution, typed activation requests/results/usage, completion events, recorded tool calls, strict host contract errors, and role model metadata |
+| **Episode construction** | `ConstructedEpisode`, `EpisodePreamble`, `construct_episode_preamble`, `construct_probe_episode`, `materialize_episode_inputs` | Model-free episode materialization and low-level preamble/episode construction from resolved rows |
+| **Configured-model host loop** | `ConversationSimulatorConfig`, `ConversationSimulatorGenerator`, `model_facades`, `replays_assistant_reasoning`, `simulate_episode_inputs`, `ConfigError` | Build async model facades from TOML files, run single rows or batches outside Data Designer, and handle config errors |
+| **Storage & framing** | `trajectory_frame`, `run_subroot`, `write_partitioned_dataset` | Normalize finished rows to the canonical Parquet schema and write Hive-partitioned trajectory datasets |

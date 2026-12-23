@@ -32,10 +32,10 @@ const MODE_COPY: Record<
   grpo: {
     title: "GRPO / RL · Train Online in NeMo Gym",
     summary:
-      "Nothing to collect offline first. NeMo Gym drives User Sim directly through ProbeEpisodeRuntime, stepping the exact native probe loop and turning scorer verdicts into per-episode rewards.",
+      "Nothing to collect offline first. NeMo Gym runs User Sim as a native environment (Environment Server + Resources Server), pairing a simulated user agent with your policy model and computing gated rewards.",
     command:
-      "# Uses the native nemo_user_sim environment in NVIDIA-NeMo/Gym\n# Assistant tokens receive reward while user and tool tokens stay masked",
-    keptNote: "Same turn gates, tool execution, and scoring logic used in offline evaluation with zero harness drift.",
+      "# Prepare canonical persona & probe tasks, then run rollouts in NVIDIA-NeMo/Gym\ngym eval prepare --config environments/nemo_user_sim/config.yaml\ngym eval run --environment nemo_user_sim --split validation --output results/nemo_user_sim.jsonl",
+    keptNote: "Only assistant turns capture training tokens; policy failures score 0.00 while inconclusive or simulator errors are masked.",
   },
 };
 
@@ -65,7 +65,7 @@ function CommandText({ command }: { command: string }) {
           {i > 0 && "\n"}
           {line.startsWith("#") ? (
             <span className="us-gs-c">{line}</span>
-          ) : line.startsWith("usersim") ? (
+          ) : line.startsWith("usersim") || line.startsWith("gym ") ? (
             <>
               <span className="us-gs-p us-train__prompt" aria-hidden="true">
                 ${" "}
@@ -175,7 +175,7 @@ export function TrainingRewardLab() {
                     onChange={(e) => setProtocolCompleted(e.target.checked)}
                   />
                   <span>
-                    <span className="us-gs-mono">should_succeed(state) == True</span> (protocol gate)
+                    <span className="us-gs-mono">scenario_completed == True</span> (probe &amp; completion gate)
                   </span>
                 </label>
               </div>
