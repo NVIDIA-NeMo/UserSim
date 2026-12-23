@@ -244,13 +244,13 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.inputs.outputs.release_tag }}
         run: |
-          urls=("https://usersim.docs.buildwithfern.com/nemo/usersim/latest/getting-started/welcome")
+          urls=("https://docs.nvidia.com/nemo/usersim/latest/getting-started/welcome")
           if [ -n "$RELEASE_TAG" ]; then
             release_slug="${RELEASE_TAG#refs/tags/}"
             if [[ "$release_slug" != v* ]]; then
               release_slug="v$release_slug"
             fi
-            urls+=("https://usersim.docs.buildwithfern.com/nemo/usersim/$release_slug/getting-started/welcome")
+            urls+=("https://docs.nvidia.com/nemo/usersim/$release_slug/getting-started/welcome")
           fi
 
           for url in "${urls[@]}"; do
